@@ -9,6 +9,7 @@ import com.example.zolieapi.model.Sound;
 import com.example.zolieapi.model.User;
 import com.example.zolieapi.model.enums.MediaPurpose;
 import com.example.zolieapi.repository.SoundRepository;
+import com.example.zolieapi.repository.SoundRepository.UseCountRow;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.SoundService;
@@ -64,7 +65,7 @@ public class SoundServiceImpl implements SoundService {
     @Override
     @Transactional(readOnly = true)
     public SoundResponse get(UUID soundId) {
-        return toResponses(List.of(requireSound(soundId))).get(0);
+        return toResponses(List.of(soundRepository.findById(soundId).orElseThrow(ApiException::notFound))).get(0);
     }
 
     @Override
@@ -82,7 +83,6 @@ public class SoundServiceImpl implements SoundService {
     @Transactional
     public UUID use(UUID soundId) {
         requireSound(soundId);
-        soundRepository.addUse(soundId);
         return soundId;
     }
 
@@ -94,7 +94,6 @@ public class SoundServiceImpl implements SoundService {
                 .artistName(usernameOf(userId))
                 .creatorId(userId)
                 .durationMs(durationMs)
-                .useCount(1)
                 .build()).getId();
     }
 
@@ -107,11 +106,16 @@ public class SoundServiceImpl implements SoundService {
     }
 
     private List<SoundResponse> toResponses(List<Sound> sounds) {
+        if (sounds.isEmpty()) {
+            return List.of();
+        }
         Map<UUID, String> urls = mediaService.urls(sounds.stream().map(Sound::getAudioMediaId).toList());
+        Map<UUID, Long> uses = soundRepository.countUses(sounds.stream().map(Sound::getId).toList()).stream()
+                .collect(Collectors.toMap(UseCountRow::getSoundId, UseCountRow::getTotal));
         return sounds.stream()
                 .map(sound -> new SoundResponse(sound.getId(), sound.getTitle(), sound.getArtistName(),
                         urls.get(sound.getAudioMediaId()), sound.getDurationMs(), sound.isLibrary(),
-                        sound.getUseCount()))
+                        uses.getOrDefault(sound.getId(), 0L).intValue()))
                 .toList();
     }
 }

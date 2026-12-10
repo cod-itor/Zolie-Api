@@ -14,6 +14,7 @@ import com.example.zolieapi.model.enums.ReportReason;
 import com.example.zolieapi.model.enums.ReportTarget;
 import com.example.zolieapi.repository.ReportRepository;
 import com.example.zolieapi.security.RateLimiter;
+import com.example.zolieapi.service.IdempotencyService;
 import com.example.zolieapi.service.ReportService;
 import com.example.zolieapi.service.ReportTargetService;
 import java.time.Duration;
@@ -30,6 +31,7 @@ public class ReportServiceImpl implements ReportService {
 
     private final ReportRepository reportRepository;
     private final ReportTargetService reportTargetService;
+    private final IdempotencyService idempotencyService;
     private final RateLimiter rateLimiter;
     private final ReportMapper reportMapper;
 
@@ -44,11 +46,12 @@ public class ReportServiceImpl implements ReportService {
         if (!reportTargetService.canReport(userId, targetType, request.targetId())) {
             throw ApiException.notFound();
         }
+        idempotencyService.lock("report:" + userId + ":" + request.targetId());
         if (reportRepository.existsByReporterIdAndTargetTypeAndTargetId(userId, targetType, request.targetId())) {
             throw new ApiException(ErrorCode.ALREADY_REPORTED);
         }
         rateLimiter.check("report", userId, 5, Duration.ofHours(1));
-        Report report = reportRepository.save(Report.builder()
+        Report report = reportRepository.saveAndFlush(Report.builder()
                 .reporterId(userId)
                 .targetType(targetType)
                 .targetId(request.targetId())

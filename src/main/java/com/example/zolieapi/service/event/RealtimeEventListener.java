@@ -1,7 +1,9 @@
 package com.example.zolieapi.service.event;
 
 import com.example.zolieapi.common.Enums;
+import com.example.zolieapi.config.AsyncConfig;
 import com.example.zolieapi.common.PushMessages;
+import com.example.zolieapi.dto.response.ConversationEventResponse;
 import com.example.zolieapi.dto.response.MessageReactionEventResponse;
 import com.example.zolieapi.dto.response.MessageResponse;
 import com.example.zolieapi.dto.response.NotificationPushResponse;
@@ -13,17 +15,20 @@ import com.example.zolieapi.model.Message;
 import com.example.zolieapi.model.Notification;
 import com.example.zolieapi.model.NotificationPreference;
 import com.example.zolieapi.model.User;
+import com.example.zolieapi.model.enums.MessageType;
 import com.example.zolieapi.model.enums.NotificationType;
 import com.example.zolieapi.repository.NotificationPreferenceRepository;
 import com.example.zolieapi.repository.NotificationRepository;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.service.PushService;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +42,7 @@ public class RealtimeEventListener {
     private static final String MESSAGES_QUEUE = "/queue/messages";
     private static final String RECEIPTS_QUEUE = "/queue/receipts";
     private static final String REACTIONS_QUEUE = "/queue/reactions";
+    private static final String CONVERSATIONS_QUEUE = "/queue/conversations";
     private static final String NOTIFICATIONS_QUEUE = "/queue/notifications";
     private static final String NEW_MESSAGE = "new_message";
     private static final int MAX_PREVIEW = 80;
@@ -50,40 +56,58 @@ public class RealtimeEventListener {
     private final MessageMapper messageMapper;
     private final NotificationMapper notificationMapper;
 
+    @Async(AsyncConfig.REALTIME_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onMessageSent(MessageSentEvent event) {
         Message message = event.message();
         MessageResponse response = messageMapper.toResponse(message);
-        messagingTemplate.convertAndSendToUser(event.recipientId().toString(), MESSAGES_QUEUE, response);
-        messagingTemplate.convertAndSendToUser(message.getSenderId().toString(), MESSAGES_QUEUE, response);
+        send(message.getSenderId(), MESSAGES_QUEUE, response);
+        String senderName = displayName(message.getSenderId());
 
-        if (isConnected(event.recipientId()) || event.recipientMuted() || !allowsMessagePush(event.recipientId())) {
-            return;
+        for (UUID recipientId : event.recipientIds()) {
+            send(recipientId, MESSAGES_QUEUE, response);
+            boolean silent = message.getType() == MessageType.SYSTEM
+                    || isConnected(recipientId)
+                    || event.mutedRecipientIds().contains(recipientId)
+                    || !allowsMessagePush(recipientId);
+            if (silent) {
+                continue;
+            }
+            Map<String, String> data = new HashMap<>();
+            data.put("type", NEW_MESSAGE);
+            data.put("conversationId", message.getConversationId().toString());
+            data.put("messageId", message.getId().toString());
+            data.put("title", event.groupTitle() == null ? senderName : event.groupTitle());
+            data.put("body", event.groupTitle() == null
+                    ? preview(message, recipientId)
+                    : senderName + ": " + preview(message, recipientId));
+            pushService.send(recipientId, data);
         }
-        Map<String, String> data = new HashMap<>();
-        data.put("type", NEW_MESSAGE);
-        data.put("conversationId", message.getConversationId().toString());
-        data.put("messageId", message.getId().toString());
-        data.put("title", displayName(message.getSenderId()));
-        data.put("body", preview(message, event.recipientId()));
-        pushService.send(event.recipientId(), data);
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onMessageReaction(MessageReactionEvent event) {
         MessageReactionEventResponse response = new MessageReactionEventResponse(event.conversationId(),
                 event.messageId(), event.userId(), event.emoji());
-        messagingTemplate.convertAndSendToUser(event.otherUserId().toString(), REACTIONS_QUEUE, response);
-        messagingTemplate.convertAndSendToUser(event.userId().toString(), REACTIONS_QUEUE, response);
+        send(event.userId(), REACTIONS_QUEUE, response);
+        event.recipientIds().forEach(recipientId -> send(recipientId, REACTIONS_QUEUE, response));
     }
 
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onConversationRead(ConversationReadEvent event) {
-        messagingTemplate.convertAndSendToUser(event.otherUserId().toString(), RECEIPTS_QUEUE,
-                new ReadReceiptResponse(event.conversationId(), event.readerId(), event.readUpTo()));
+        ReadReceiptResponse response =
+                new ReadReceiptResponse(event.conversationId(), event.readerId(), event.readUpTo());
+        event.recipientIds().forEach(recipientId -> send(recipientId, RECEIPTS_QUEUE, response));
     }
 
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onConversationChanged(ConversationChangedEvent event) {
+        ConversationEventResponse response = new ConversationEventResponse(event.conversationId(), event.event());
+        event.recipientIds().forEach(recipientId -> send(recipientId, CONVERSATIONS_QUEUE, response));
+    }
+
+    @Async(AsyncConfig.REALTIME_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void onNotificationCreated(NotificationCreatedEvent event) {
@@ -91,8 +115,7 @@ public class RealtimeEventListener {
         UUID recipientId = notification.getRecipientId();
         NotificationResponse response = notificationMapper.toResponse(notification);
         long unreadCount = notificationRepository.countUnread(recipientId);
-        messagingTemplate.convertAndSendToUser(recipientId.toString(), NOTIFICATIONS_QUEUE,
-                new NotificationPushResponse(response, unreadCount));
+        send(recipientId, NOTIFICATIONS_QUEUE, new NotificationPushResponse(response, unreadCount));
 
         if (!event.pushAllowed()) {
             return;
@@ -109,12 +132,22 @@ public class RealtimeEventListener {
         pushService.send(recipientId, data);
     }
 
+    private void send(UUID userId, String queue, Object payload) {
+        messagingTemplate.convertAndSendToUser(userId.toString(), queue, payload);
+    }
+
     private boolean isConnected(UUID userId) {
         return userRegistry.getUser(userId.toString()) != null;
     }
 
     private boolean allowsMessagePush(UUID userId) {
-        return preferenceRepository.findById(userId).map(NotificationPreference::isMessages).orElse(true);
+        return preferenceRepository.findById(userId)
+                .map(preference -> preference.isMessages() && !isPaused(preference))
+                .orElse(true);
+    }
+
+    private boolean isPaused(NotificationPreference preference) {
+        return preference.getPausedUntil() != null && preference.getPausedUntil().isAfter(Instant.now());
     }
 
     private String displayName(UUID userId) {

@@ -1,7 +1,10 @@
 package com.example.zolieapi.service.event;
 
 import com.example.zolieapi.model.Message;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
-public record MessageSentEvent(Message message, UUID recipientId, boolean recipientMuted) {
+public record MessageSentEvent(Message message, List<UUID> recipientIds, Set<UUID> mutedRecipientIds,
+                               String groupTitle) {
 }

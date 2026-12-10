@@ -30,6 +30,9 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
     List<Event> findUpcoming(UUID viewer, Instant fromTime, Instant toTime, boolean anyPlace, UUID placeId,
                              String category, Instant time, UUID id, int limit);
 
+    @Query(value = "select e.id from events e where e.id = :eventId for update", nativeQuery = true)
+    UUID lockForUpdate(UUID eventId);
+
     @Modifying
     @Query(value = """
             insert into event_rsvps (event_id, user_id, status) values (:eventId, :userId, :status)
@@ -69,6 +72,8 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
             select r.event_id as eventId, r.user_id as userId from event_rsvps r join events e on e.id = r.event_id
             where e.cancelled_at is null and not r.day_reminded
               and e.starts_at > now() + interval '1 hour' and e.starts_at <= now() + interval '24 hours'
+              and (e.visibility = 'public' or e.host_id = r.user_id or exists (select 1 from follows f
+                  where f.follower_id = r.user_id and f.followed_id = e.host_id and f.status = 'accepted'))
             limit :limit
             """, nativeQuery = true)
     List<AttendeeRow> findDayRemindersDue(int limit);

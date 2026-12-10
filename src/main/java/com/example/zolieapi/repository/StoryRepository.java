@@ -21,7 +21,7 @@ public interface StoryRepository extends JpaRepository<Story, UUID> {
 
     @Query(value = """
             select s.author_id as userId, count(*) as storyCount,
-                   bool_or(v.story_id is null) as hasUnseen,
+                   bool_or(v.story_id is null and s.author_id <> :viewer) as hasUnseen,
                    bool_or(s.audience = 'close_friends') as closeFriends
             from stories s
             join users a on a.id = s.author_id
@@ -42,6 +42,10 @@ public interface StoryRepository extends JpaRepository<Story, UUID> {
     @Query(value = "insert into story_views (story_id, viewer_id) values (:storyId, :viewer) on conflict do nothing",
             nativeQuery = true)
     int insertView(UUID storyId, UUID viewer);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from stories where id = :id", nativeQuery = true)
+    int deleteQuietly(UUID id);
 
     @Modifying
     @Query("update Story s set s.viewCount = s.viewCount + 1 where s.id = :id")

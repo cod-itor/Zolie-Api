@@ -29,6 +29,13 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
             """, nativeQuery = true)
     long countUnread(UUID recipientId);
 
+    @Query(value = """
+            select exists (select 1 from notifications n
+                where n.recipient_id = :recipientId and n.actor_id = :actorId and n.type = :type
+                  and n.target_id is not distinct from :targetId and n.created_at > now() - interval '1 day')
+            """, nativeQuery = true)
+    boolean existsRecent(UUID recipientId, UUID actorId, String type, UUID targetId);
+
     @Modifying
     @Query("update Notification n set n.readAt = current_timestamp "
             + "where n.recipientId = :userId and n.readAt is null and n.createdAt <= :upTo")

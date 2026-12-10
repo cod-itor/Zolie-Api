@@ -75,7 +75,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @Query(value = """
             select a.* from users a
-            where (a.username ilike :pattern escape '\\' or a.display_name ilike :pattern escape '\\') and
+            where (a.username ilike :pattern escape '\\' or a.display_name ilike :pattern escape '\\'
+                   or a.khmer_name ilike :pattern escape '\\') and
             """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + PAGE, nativeQuery = true)
     List<User> search(String pattern, UUID viewer, UUID after, int limit);
 
@@ -134,6 +135,45 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             where id in (select event_id from event_rsvps where user_id = :userId and status = 'interested')
             """, nativeQuery = true)
     void releaseEventInterestedCounts(UUID userId);
+
+    @Modifying
+    @Query(value = """
+            update stories set view_count = view_count - 1
+            where id in (select story_id from story_views where viewer_id = :userId)
+            """, nativeQuery = true)
+    void releaseStoryViewCounts(UUID userId);
+
+    @Modifying
+    @Query(value = """
+            update story_stickers set response_count = response_count - 1
+            where id in (select sticker_id from story_sticker_responses where responder_id = :userId and not remind_me)
+            """, nativeQuery = true)
+    void releaseStickerResponseCounts(UUID userId);
+
+    @Modifying
+    @Query(value = """
+            update conversation_participants set role = 'owner'
+            where (conversation_id, user_id) in (
+                select distinct on (p.conversation_id) p.conversation_id, p.user_id
+                from conversation_participants p
+                where p.user_id <> :userId and p.conversation_id in (
+                    select conversation_id from conversation_participants where user_id = :userId and role = 'owner')
+                order by p.conversation_id, (p.role = 'admin') desc, p.joined_at)
+            """, nativeQuery = true)
+    void promoteGroupSuccessors(UUID userId);
+
+    @Modifying
+    @Query(value = """
+            delete from conversations c
+            where c.type = 'group'
+              and exists (select 1 from conversation_participants p where p.conversation_id = c.id and p.user_id = :userId)
+              and not exists (select 1 from conversation_participants p where p.conversation_id = c.id and p.user_id <> :userId)
+            """, nativeQuery = true)
+    void deleteGroupsOnlyMemberOf(UUID userId);
+
+    @Modifying
+    @Query(value = "update users set delete_after = now() + interval '1 day' where id = :userId", nativeQuery = true)
+    void postponeDeletion(UUID userId);
 
     @Modifying
     @Query(value = """

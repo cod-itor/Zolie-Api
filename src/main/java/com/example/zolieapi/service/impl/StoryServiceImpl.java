@@ -100,7 +100,6 @@ public class StoryServiceImpl implements StoryService {
         if (existing.isPresent()) {
             return toResponses(userId, List.of(requireVisible(userId, existing.get()))).get(0);
         }
-        rateLimiter.check("story", userId, 30, Duration.ofHours(1));
         String text = Texts.clean(request.text(), MAX_TEXT, "text");
         requireSingleContent(request, text);
         if (request.mediaId() != null) {
@@ -115,6 +114,7 @@ public class StoryServiceImpl implements StoryService {
         List<StickerRequest> stickers = request.stickers() == null ? List.of() : request.stickers();
         validateStickers(stickers);
 
+        rateLimiter.check("story", userId, 30, Duration.ofHours(1));
         Instant now = Instant.now();
         Story story = storyRepository.save(Story.builder()
                 .authorId(userId)
@@ -137,8 +137,7 @@ public class StoryServiceImpl implements StoryService {
     @Transactional
     public void delete(UUID userId, UUID storyId) {
         Story story = requireOwn(userId, storyId);
-        storyRepository.delete(story);
-        storyRepository.flush();
+        storyRepository.deleteQuietly(storyId);
         mediaService.deleteAll(Arrays.asList(story.getMediaId()));
     }
 
@@ -158,6 +157,14 @@ public class StoryServiceImpl implements StoryService {
     public List<StoryResponse> listByAuthor(UUID viewerId, UUID authorId) {
         visibilityService.requireCanSeeContentOf(viewerId, authorId);
         return toResponses(viewerId, storyRepository.findActiveByAuthor(authorId, viewerId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public StoryResponse get(UUID viewerId, UUID storyId) {
+        return toResponses(viewerId, List.of(requireVisible(viewerId, storyId))).stream()
+                .findFirst()
+                .orElseThrow(ApiException::notFound);
     }
 
     @Override
@@ -295,8 +302,11 @@ public class StoryServiceImpl implements StoryService {
                 case EMOJI_SLIDER -> Texts.required(sticker.emoji(), MAX_EMOJI, "sticker emoji");
                 case COUNTDOWN -> {
                     Texts.required(sticker.prompt(), MAX_PROMPT, "sticker prompt");
-                    if (sticker.endsAt() == null || !sticker.endsAt().isAfter(Instant.now())) {
-                        throw ApiException.rule("The countdown must end in the future.");
+                    Instant now = Instant.now();
+                    boolean withinStory = sticker.endsAt() != null && sticker.endsAt().isAfter(now)
+                            && !sticker.endsAt().isAfter(now.plus(LIFETIME));
+                    if (!withinStory) {
+                        throw ApiException.rule("The countdown must end within the next 24 hours.");
                     }
                 }
             }
@@ -315,8 +325,8 @@ public class StoryServiceImpl implements StoryService {
         StorySticker sticker = StorySticker.builder()
                 .storyId(storyId)
                 .type(type)
-                .prompt(Texts.clean(request.prompt()))
-                .emoji(Texts.clean(request.emoji()))
+                .prompt(Texts.clean(request.prompt(), MAX_PROMPT, "sticker prompt"))
+                .emoji(Texts.clean(request.emoji(), MAX_EMOJI, "sticker emoji"))
                 .countdownEndsAt(type == StickerType.COUNTDOWN ? request.endsAt() : null)
                 .build();
         if (request.x() != null) {
@@ -388,6 +398,7 @@ public class StoryServiceImpl implements StoryService {
                 .collect(Collectors.toMap(PostResponse::id, Function.identity()));
 
         return stories.stream()
+                .filter(story -> story.getSharedPostId() == null || sharedById.containsKey(story.getSharedPostId()))
                 .map(story -> {
                     boolean mine = story.getAuthorId().equals(viewerId);
                     List<StickerResponse> stickerResponses = stickersByStory.getOrDefault(story.getId(), List.of()).stream()

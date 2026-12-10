@@ -7,6 +7,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.util.UUID;
 
+@Schema(example = "{\"title\": \"Boat races at Riverside\", \"description\": \"Races from 2 PM, fireworks at 8 PM\", \"category\": \"festival\", \"startsAt\": \"2027-11-24T07:00:00Z\", \"venueName\": \"Sisowath Quay\", \"isFree\": true, \"visibility\": \"public\"}")
 public record EventRequest(
         @NotBlank @Size(max = 120) @Schema(example = "Boat races at Riverside") String title,
         @Size(max = 2000) String description,

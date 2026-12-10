@@ -6,6 +6,7 @@ import com.example.zolieapi.model.User;
 import com.example.zolieapi.model.StoryStickerResponse;
 import com.example.zolieapi.model.enums.NotificationTarget;
 import com.example.zolieapi.model.enums.NotificationType;
+import com.example.zolieapi.repository.ConversationRepository;
 import com.example.zolieapi.repository.IdempotencyKeyRepository;
 import com.example.zolieapi.repository.MediaAssetRepository;
 import com.example.zolieapi.repository.MediaAssetRepository.DeletionRow;
@@ -23,10 +24,12 @@ import com.example.zolieapi.service.StorageService;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Slf4j
 @Service
@@ -45,6 +48,8 @@ public class MaintenanceServiceImpl implements MaintenanceService {
     private final MediaAssetRepository mediaAssetRepository;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
     private final UserRepository userRepository;
+    private final ConversationRepository conversationRepository;
+    private final TransactionTemplate transactionTemplate;
     private final MediaService mediaService;
     private final AccountService accountService;
     private final EventService eventService;
@@ -105,7 +110,7 @@ public class MaintenanceServiceImpl implements MaintenanceService {
         if (!mediaAssetRepository.tryLockJob("abandoned-uploads")) {
             return;
         }
-        int removed = mediaAssetRepository.deleteAbandonedUploads();
+        int removed = mediaAssetRepository.deleteAbandonedUploads() + mediaAssetRepository.deleteUnusedUploads();
         if (removed > 0) {
             log.info("Removed {} abandoned uploads", removed);
         }
@@ -139,7 +144,16 @@ public class MaintenanceServiceImpl implements MaintenanceService {
                 log.info("Deleted account after the grace period: user={}", user.getId());
             } catch (RuntimeException e) {
                 log.error("Could not delete account after the grace period: user={}", user.getId(), e);
+                postpone(user.getId());
             }
+        }
+    }
+
+    private void postpone(UUID userId) {
+        try {
+            transactionTemplate.executeWithoutResult(status -> userRepository.postponeDeletion(userId));
+        } catch (RuntimeException e) {
+            log.error("Could not postpone the deletion: user={}", userId, e);
         }
     }
 
@@ -150,5 +164,7 @@ public class MaintenanceServiceImpl implements MaintenanceService {
             return;
         }
         idempotencyKeyRepository.deleteOlderThan(Instant.now().minus(IDEMPOTENCY_RETENTION));
+        mediaAssetRepository.deleteOldNotifications();
+        conversationRepository.deleteEmptyGroups();
     }
 }

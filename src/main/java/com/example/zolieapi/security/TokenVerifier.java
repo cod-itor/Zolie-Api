@@ -26,6 +26,10 @@ public class TokenVerifier {
 
     @PostConstruct
     void warnAboutDevTokens() {
+        if (properties.auth().devTokensEnabled() && properties.firebase().isConfigured()) {
+            throw new IllegalStateException(
+                    "DEV_AUTH_ENABLED must be false when Firebase is configured: dev tokens let anyone sign in as anyone.");
+        }
         if (properties.auth().devTokensEnabled()) {
             log.warn("Development tokens are ENABLED (dev:<name>). Set DEV_AUTH_ENABLED=false in production.");
         }

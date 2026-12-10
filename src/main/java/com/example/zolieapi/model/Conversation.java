@@ -15,9 +15,11 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.DynamicUpdate;
 
 @Entity
 @Table(name = "conversations")
+@DynamicUpdate
 @Getter
 @Setter
 @Builder
@@ -44,4 +46,10 @@ public class Conversation {
     private Instant createdAt;
 
     private Instant lastMessageAt;
+
+    private String title;
+
+    private UUID avatarMediaId;
+
+    private UUID createdBy;
 }

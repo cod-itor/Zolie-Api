@@ -49,6 +49,7 @@ public class EventServiceImpl implements EventService {
     private static final int MAX_PRICE_NOTE = 80;
     private static final int FRIENDS_PREVIEW = 3;
     private static final int REMINDER_BATCH = 500;
+    private static final Duration REMINDER_RESET = Duration.ofHours(6);
     private static final Duration MAX_AHEAD = Duration.ofDays(730);
     private static final Duration MAX_LENGTH = Duration.ofDays(30);
     private static final Duration DEFAULT_LENGTH = Duration.ofHours(3);
@@ -98,6 +99,7 @@ public class EventServiceImpl implements EventService {
     @Transactional
     public EventResponse update(UUID userId, UUID eventId, UpdateEventRequest request) {
         Event event = requireOwn(userId, eventId);
+        rateLimiter.check("event-edit", userId, 20, Duration.ofHours(1));
         if (request.title() != null) {
             event.setTitle(Texts.required(request.title(), MAX_TITLE, "title"));
         }
@@ -107,14 +109,17 @@ public class EventServiceImpl implements EventService {
         if (request.category() != null) {
             event.setCategory(Enums.parse(EventCategory.class, request.category(), "category"));
         }
-        if (request.coverMediaId() != null) {
+        if (request.coverMediaId() != null && !request.coverMediaId().equals(event.getCoverMediaId())) {
             mediaService.requireUsable(userId, request.coverMediaId(), MediaPurpose.EVENT);
             event.setCoverMediaId(request.coverMediaId());
         }
         if (request.startsAt() != null && !request.startsAt().equals(event.getStartsAt())) {
             requireUpcoming(request.startsAt());
+            boolean movedALot = Duration.between(event.getStartsAt(), request.startsAt()).abs().compareTo(REMINDER_RESET) > 0;
             event.setStartsAt(request.startsAt());
-            eventRepository.resetReminders(eventId);
+            if (movedALot) {
+                eventRepository.resetReminders(eventId);
+            }
         }
         if (request.endsAt() != null) {
             event.setEndsAt(request.endsAt());
@@ -180,6 +185,7 @@ public class EventServiceImpl implements EventService {
             throw ApiException.rule("This event has ended.");
         }
         RsvpStatus parsed = Enums.require(RsvpStatus.class, status, "status");
+        eventRepository.lockForUpdate(eventId);
         eventRepository.upsertRsvp(eventId, userId, Enums.value(parsed));
         eventRepository.refreshCounts(eventId);
         return get(userId, eventId);
@@ -188,7 +194,7 @@ public class EventServiceImpl implements EventService {
     @Override
     @Transactional
     public EventResponse removeRsvp(UUID userId, UUID eventId) {
-        requireVisible(userId, eventId);
+        eventRepository.lockForUpdate(eventId);
         eventRepository.deleteRsvp(eventId, userId);
         eventRepository.refreshCounts(eventId);
         return get(userId, eventId);

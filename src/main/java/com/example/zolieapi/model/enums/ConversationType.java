@@ -5,7 +5,8 @@ import jakarta.persistence.Converter;
 
 public enum ConversationType {
     REGULAR,
-    DATING;
+    DATING,
+    GROUP;
 
     @Converter(autoApply = true)
     public static class JpaConverter extends LowercaseEnumConverter<ConversationType> {

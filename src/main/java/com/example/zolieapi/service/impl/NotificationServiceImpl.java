@@ -2,6 +2,7 @@ package com.example.zolieapi.service.impl;
 
 import com.example.zolieapi.common.Cursor;
 import com.example.zolieapi.common.CursorPage;
+import com.example.zolieapi.common.Enums;
 import com.example.zolieapi.dto.response.NotificationResponse;
 import com.example.zolieapi.dto.response.UnreadCountResponse;
 import com.example.zolieapi.exception.ApiException;
@@ -40,6 +41,10 @@ public class NotificationServiceImpl implements NotificationService {
             return;
         }
         if (actorId != null && blockRepository.existsBetween(recipientId, actorId)) {
+            return;
+        }
+        if (actorId != null && targetId != null
+                && notificationRepository.existsRecent(recipientId, actorId, Enums.value(type), targetId)) {
             return;
         }
         Notification notification = notificationRepository.save(Notification.builder()

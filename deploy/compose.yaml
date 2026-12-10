@@ -1,0 +1,99 @@
+# Zolie on one server: database, file storage, API and HTTPS in front.
+#
+#   cd deploy
+#   cp .env.example .env        then fill it in
+#   docker compose up -d --build
+#
+# Only ports 80 and 443 are open to the internet. The database and the storage are reachable only inside Docker.
+name: zolie
+
+x-defaults: &defaults
+  restart: unless-stopped
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  db:
+    <<: *defaults
+    image: postgis/postgis:16-3.5
+    container_name: zolie-db
+    environment:
+      POSTGRES_DB: zolie
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - zolie-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d zolie"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  storage:
+    <<: *defaults
+    image: rustfs/rustfs:1.0.6
+    container_name: zolie-storage
+    environment:
+      RUSTFS_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      RUSTFS_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      RUSTFS_VOLUMES: /data
+      RUSTFS_ADDRESS: 0.0.0.0:9000
+      RUSTFS_CONSOLE_ENABLE: "false"
+    volumes:
+      - zolie-storage-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health > /dev/null"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    <<: *defaults
+    build: ..
+    container_name: zolie-api
+    depends_on:
+      db:
+        condition: service_healthy
+      storage:
+        condition: service_healthy
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms128m -Xmx448m -XX:+UseSerialGC -XX:+ExitOnOutOfMemoryError
+      DB_URL: jdbc:postgresql://db:5432/zolie
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-false}
+      FIREBASE_CREDENTIALS_PATH: ${FIREBASE_CREDENTIALS_PATH:-}
+      STORAGE_ENDPOINT: http://storage:9000
+      STORAGE_PUBLIC_ENDPOINT: https://${FILES_HOST}
+      STORAGE_BUCKET: ${STORAGE_BUCKET:-zolie-media}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
+      FORWARD_HEADERS: native
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+
+  caddy:
+    <<: *defaults
+    image: caddy:2
+    container_name: zolie-caddy
+    depends_on:
+      - api
+      - storage
+    environment:
+      API_HOST: ${API_HOST}
+      FILES_HOST: ${FILES_HOST}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - zolie-caddy-data:/data
+      - zolie-caddy-config:/config
+
+volumes:
+  zolie-db-data:
+  zolie-storage-data:
+  zolie-caddy-data:
+  zolie-caddy-config:

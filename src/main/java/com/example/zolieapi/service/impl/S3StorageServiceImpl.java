@@ -7,50 +7,81 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.exception.SdkException;
 import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.S3Configuration;
 import software.amazon.awssdk.services.s3.model.HeadObjectResponse;
+import software.amazon.awssdk.services.s3.model.NoSuchBucketException;
 import software.amazon.awssdk.services.s3.model.NoSuchKeyException;
+import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
 
+@Slf4j
 public class S3StorageServiceImpl implements StorageService {
 
     private static final Duration UPLOAD_TTL = Duration.ofMinutes(10);
     private static final Duration DOWNLOAD_TTL = Duration.ofHours(1);
-    private static final Region REGION = Region.of("auto");
 
     private final String bucket;
     private final String publicBaseUrl;
     private final S3Client client;
     private final S3Presigner presigner;
+    private volatile boolean bucketReady;
 
     public S3StorageServiceImpl(ZolieProperties.Storage storage) {
         this.bucket = storage.bucket();
         this.publicBaseUrl = storage.publicBaseUrl();
-        URI endpoint = URI.create(storage.endpoint());
+        Region region = Region.of(storage.region());
         StaticCredentialsProvider credentials = StaticCredentialsProvider.create(
                 AwsBasicCredentials.create(storage.accessKey(), storage.secretKey()));
         S3Configuration configuration = S3Configuration.builder().pathStyleAccessEnabled(true).build();
         this.client = S3Client.builder()
-                .endpointOverride(endpoint)
-                .region(REGION)
+                .endpointOverride(URI.create(storage.endpoint()))
+                .region(region)
                 .credentialsProvider(credentials)
                 .serviceConfiguration(configuration)
                 .build();
         this.presigner = S3Presigner.builder()
-                .endpointOverride(endpoint)
-                .region(REGION)
+                .endpointOverride(URI.create(storage.presignEndpoint()))
+                .region(region)
                 .credentialsProvider(credentials)
                 .serviceConfiguration(configuration)
                 .build();
+        try {
+            createBucketIfMissing();
+        } catch (SdkException e) {
+            log.warn("File storage is not reachable yet, the bucket will be checked on the first upload: {}",
+                    e.getMessage());
+        }
+    }
+
+    private void createBucketIfMissing() {
+        if (bucketReady) {
+            return;
+        }
+        try {
+            client.headBucket(request -> request.bucket(bucket));
+        } catch (NoSuchBucketException e) {
+            client.createBucket(request -> request.bucket(bucket));
+            log.info("Created storage bucket {}", bucket);
+        } catch (S3Exception e) {
+            if (e.statusCode() != HttpStatus.FORBIDDEN.value()) {
+                throw e;
+            }
+            log.warn("The storage key may not inspect bucket {}, assuming it exists", bucket);
+        }
+        bucketReady = true;
     }
 
     @Override
     public PresignedUpload presignUpload(String objectKey, String mimeType, long sizeBytes) {
+        createBucketIfMissing();
         String url = presigner.presignPutObject(presign -> presign
                         .signatureDuration(UPLOAD_TTL)
                         .putObjectRequest(put -> put

@@ -69,7 +69,8 @@ public class AdminServiceImpl implements AdminService {
     @Transactional
     public AdminReportResponse act(UUID adminId, UUID reportId, ModerationActionRequest request) {
         Report report = reportRepository.findById(reportId).orElseThrow(ApiException::notFound);
-        if (report.getStatus() == ReportStatus.RESOLVED || report.getStatus() == ReportStatus.DISMISSED) {
+        boolean reviewed = report.getStatus() == ReportStatus.RESOLVED || report.getStatus() == ReportStatus.DISMISSED;
+        if (reviewed && !"unsuspend".equalsIgnoreCase(request.action().trim())) {
             throw ApiException.rule("This report was already reviewed.");
         }
         String note = Texts.clean(request.note(), MAX_NOTE, "note");
@@ -92,9 +93,14 @@ public class AdminServiceImpl implements AdminService {
                 record(adminId, report, ModerationActionType.SUSPEND_USER, ReportTarget.USER, owner, note);
                 notifyOwner(owner);
             }
+            case "unsuspend" -> {
+                UUID owner = ownerId.orElseThrow(() -> ApiException.rule("The reported account no longer exists."));
+                unsuspend(owner);
+                record(adminId, report, ModerationActionType.UNSUSPEND_USER, ReportTarget.USER, owner, note);
+            }
             case "dismiss" -> record(adminId, report, ModerationActionType.DISMISS_REPORT, report.getTargetType(),
                     report.getTargetId(), note);
-            default -> throw ApiException.invalid("action must be one of: remove, warn, suspend, dismiss");
+            default -> throw ApiException.invalid("action must be one of: remove, warn, suspend, unsuspend, dismiss");
         }
 
         boolean dismissed = "dismiss".equalsIgnoreCase(request.action().trim());
@@ -131,6 +137,13 @@ public class AdminServiceImpl implements AdminService {
         }
         user.setStatus(AccountStatus.SUSPENDED);
         user.setSuspendedUntil(until);
+        userRepository.saveAndFlush(user);
+    }
+
+    private void unsuspend(UUID userId) {
+        User user = userRepository.findById(userId).orElseThrow(ApiException::notFound);
+        user.setStatus(AccountStatus.ACTIVE);
+        user.setSuspendedUntil(null);
         userRepository.saveAndFlush(user);
     }
 

@@ -56,7 +56,7 @@ public class MediaServiceImpl implements MediaService {
             MediaPurpose.POST, Set.of(MediaKind.IMAGE, MediaKind.VIDEO, MediaKind.AUDIO));
 
     private static final Set<MediaPurpose> SINGLE_USE_PURPOSES =
-            Set.of(MediaPurpose.POST, MediaPurpose.REEL, MediaPurpose.STORY);
+            Set.of(MediaPurpose.POST, MediaPurpose.REEL, MediaPurpose.STORY, MediaPurpose.EVENT, MediaPurpose.SOUND);
 
     private final MediaAssetRepository mediaAssetRepository;
     private final StorageService storageService;

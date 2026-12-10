@@ -1,5 +1,6 @@
 package com.example.zolieapi.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -8,8 +9,9 @@ public record MessageResponse(
         UUID id,
         UUID conversationId,
         UUID senderId,
+        UserSummaryResponse sender,
         UUID clientMessageId,
-        String type,
+        @Schema(allowableValues = {"text", "image", "voice", "shared_post", "shared_reel", "intro", "story_reply", "system"}) String type,
         String text,
         MediaItemResponse media,
         UUID storyId,

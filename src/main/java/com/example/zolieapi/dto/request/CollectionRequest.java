@@ -5,6 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record CollectionRequest(
-        @NotBlank @Size(max = 60) @Schema(example = "Food spots 🍜") String name
+        @NotBlank @Size(max = 240) @Schema(example = "Food spots 🍜") String name
 ) {
 }

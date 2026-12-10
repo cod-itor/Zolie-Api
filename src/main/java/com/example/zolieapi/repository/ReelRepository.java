@@ -48,9 +48,9 @@ public interface ReelRepository extends JpaRepository<Reel, UUID> {
 
     @Query(value = """
             select r.* from reels r where r.status = 'processing' and r.deleted_at is null
-            order by r.created_at limit :limit for update skip locked
+            order by r.created_at limit 1
             """, nativeQuery = true)
-    List<Reel> lockNextToProcess(int limit);
+    Optional<Reel> findNextToProcess();
 
     @Query(value = "select r.*" + VISIBLE + " and r.status = 'ready' and r.sound_id = :soundId " + PAGE, nativeQuery = true)
     List<Reel> findBySound(UUID soundId, UUID viewer, Instant time, UUID id, int limit);
@@ -93,8 +93,19 @@ public interface ReelRepository extends JpaRepository<Reel, UUID> {
     @Query(value = "delete from saved_reels where reel_id = :reelId and user_id = :userId", nativeQuery = true)
     int deleteSave(UUID reelId, UUID userId);
 
+    @Modifying
+    @Query(value = """
+            delete from collection_items where reel_id = :reelId
+              and collection_id in (select id from collections where user_id = :userId)
+            """, nativeQuery = true)
+    void removeFromCollections(UUID reelId, UUID userId);
+
     @Query(value = "select reel_id from saved_reels where user_id = :userId and reel_id in (:reelIds)", nativeQuery = true)
     List<UUID> findSavedIds(UUID userId, Collection<UUID> reelIds);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = "delete from reels where id = :id", nativeQuery = true)
+    int deleteQuietly(UUID id);
 
     @Modifying
     @Query("update Reel r set r.likeCount = r.likeCount + :delta where r.id = :id")

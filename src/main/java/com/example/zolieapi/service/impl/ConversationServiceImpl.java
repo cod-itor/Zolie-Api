@@ -28,6 +28,8 @@ import com.example.zolieapi.model.enums.MessageType;
 import com.example.zolieapi.model.enums.ParticipantState;
 import com.example.zolieapi.model.id.ParticipantId;
 import com.example.zolieapi.repository.ConversationParticipantRepository;
+import com.example.zolieapi.repository.ConversationParticipantRepository.MemberCountRow;
+import com.example.zolieapi.repository.ConversationParticipantRepository.RecipientRow;
 import com.example.zolieapi.repository.ConversationRepository;
 import com.example.zolieapi.repository.MatchRepository;
 import com.example.zolieapi.repository.MessageReactionRepository;
@@ -44,10 +46,12 @@ import com.example.zolieapi.service.VisibilityService;
 import com.example.zolieapi.service.event.ConversationReadEvent;
 import com.example.zolieapi.service.event.MessageReactionEvent;
 import com.example.zolieapi.service.event.MessageSentEvent;
+import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -66,6 +70,7 @@ public class ConversationServiceImpl implements ConversationService {
     private static final int MAX_QUERY = 50;
     private static final int MAX_TEXT = 2000;
     private static final int DEFAULT_MESSAGE_PAGE = 30;
+    private static final Instant FAR_FUTURE = Instant.parse("9999-01-01T00:00:00Z");
 
     private final ConversationRepository conversationRepository;
     private final ConversationParticipantRepository participantRepository;
@@ -81,6 +86,7 @@ public class ConversationServiceImpl implements ConversationService {
     private final ApplicationEventPublisher eventPublisher;
     private final MessageMapper messageMapper;
     private final UserMapper userMapper;
+    private final EntityManager entityManager;
 
     @Override
     @Transactional(readOnly = true)
@@ -102,6 +108,12 @@ public class ConversationServiceImpl implements ConversationService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public ConversationResponse get(UUID userId, UUID conversationId) {
+        return toResponses(userId, List.of(access(userId, conversationId).conversation())).get(0);
+    }
+
+    @Override
     @Transactional
     public ConversationResponse open(UUID userId, UUID otherUserId) {
         if (userId.equals(otherUserId)) {
@@ -120,13 +132,11 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     @Transactional(readOnly = true)
     public CursorPage<MessageResponse> listMessages(UUID userId, UUID conversationId, String before, Integer limit) {
-        ConversationParticipant participant = requireParticipant(userId, conversationId);
-        requireReachable(userId, conversationId);
+        Access access = access(userId, conversationId);
         int size = limit == null ? DEFAULT_MESSAGE_PAGE : CursorPage.limit(limit);
         Cursor from = Cursor.decode(before);
-        Instant visibleAfter = participant.getClearedAt() == null ? Instant.EPOCH : participant.getClearedAt();
-        List<Message> messages =
-                messageRepository.findPage(conversationId, visibleAfter, from.time(), from.id(), size + 1);
+        List<Message> messages = messageRepository.findPage(conversationId, userId, visibleAfter(access.me()),
+                from.time(), from.id(), size + 1);
         return CursorPage.of(messages, size, message -> new Cursor(message.getCreatedAt(), message.getId()),
                 messageMapper::toResponses);
     }
@@ -135,6 +145,7 @@ public class ConversationServiceImpl implements ConversationService {
     @Transactional
     public MessageResponse send(UUID userId, UUID conversationId, SendMessageRequest request) {
         if (request.clientMessageId() != null) {
+            conversationRepository.lockPair("message:" + userId + ":" + request.clientMessageId());
             Optional<Message> existing =
                     messageRepository.findBySenderIdAndClientMessageId(userId, request.clientMessageId());
             if (existing.isPresent()) {
@@ -142,20 +153,20 @@ public class ConversationServiceImpl implements ConversationService {
             }
         }
         rateLimiter.check("message", userId, 30, Duration.ofMinutes(1));
-        ConversationParticipant participant = requireParticipant(userId, conversationId);
-        UUID recipientId = requireReachable(userId, conversationId);
-        requireAcceptsMessages(userId, recipientId, conversationId);
-
-        Message draft = buildMessage(userId, recipientId, conversationId, request);
-        participant.setState(ParticipantState.INBOX);
-        return messageMapper.toResponse(store(draft, recipientId));
+        Access access = access(userId, conversationId);
+        if (access.conversation().getType() == ConversationType.REGULAR) {
+            requireAcceptsMessages(userId, access.otherUserId(), conversationId);
+        }
+        Message draft = buildMessage(userId, access, request);
+        access.me().setState(ParticipantState.INBOX);
+        return messageMapper.toResponse(store(draft, access.conversation()));
     }
 
     @Override
     @Transactional
     public ReadReceiptResponse markRead(UUID userId, UUID conversationId, UUID lastReadMessageId) {
-        ConversationParticipant participant = requireParticipant(userId, conversationId);
-        UUID otherUserId = requireReachable(userId, conversationId);
+        Access access = access(userId, conversationId);
+        ConversationParticipant participant = access.me();
         Instant readUpTo = lastReadMessageId == null
                 ? Instant.now()
                 : messageRepository.findById(lastReadMessageId)
@@ -166,8 +177,8 @@ public class ConversationServiceImpl implements ConversationService {
             participant.setLastReadAt(readUpTo);
         }
         if (userRepository.findById(userId).map(User::isReadReceipts).orElse(true)) {
-            eventPublisher.publishEvent(
-                    new ConversationReadEvent(conversationId, userId, otherUserId, participant.getLastReadAt()));
+            eventPublisher.publishEvent(new ConversationReadEvent(conversationId, userId,
+                    recipientIds(conversationId, userId), participant.getLastReadAt()));
         }
         return new ReadReceiptResponse(conversationId, userId, participant.getLastReadAt());
     }
@@ -195,13 +206,11 @@ public class ConversationServiceImpl implements ConversationService {
     @Override
     @Transactional(readOnly = true)
     public CursorPage<MessageResponse> listMedia(UUID userId, UUID conversationId, String cursor, Integer limit) {
-        ConversationParticipant participant = requireParticipant(userId, conversationId);
-        requireReachable(userId, conversationId);
+        Access access = access(userId, conversationId);
         int size = CursorPage.limit(limit);
         Cursor from = Cursor.decode(cursor);
-        Instant visibleAfter = participant.getClearedAt() == null ? Instant.EPOCH : participant.getClearedAt();
-        List<Message> messages =
-                messageRepository.findMediaPage(conversationId, visibleAfter, from.time(), from.id(), size + 1);
+        List<Message> messages = messageRepository.findMediaPage(conversationId, userId, visibleAfter(access.me()),
+                from.time(), from.id(), size + 1);
         return CursorPage.of(messages, size, message -> new Cursor(message.getCreatedAt(), message.getId()),
                 messageMapper::toResponses);
     }
@@ -210,6 +219,7 @@ public class ConversationServiceImpl implements ConversationService {
     @Transactional
     public MessageResponse react(UUID userId, UUID messageId, String emoji) {
         Message message = requireReactable(userId, messageId);
+        rateLimiter.check("message-reaction", userId, 60, Duration.ofMinutes(1));
         String cleaned = Reactions.require(emoji);
         reactionRepository.upsert(messageId, userId, cleaned);
         publishReaction(userId, message, cleaned);
@@ -227,9 +237,9 @@ public class ConversationServiceImpl implements ConversationService {
 
     @Override
     @Transactional(readOnly = true)
-    public UUID otherParticipant(UUID userId, UUID conversationId) {
-        requireParticipant(userId, conversationId);
-        return requireReachable(userId, conversationId);
+    public List<UUID> recipientsOf(UUID userId, UUID conversationId) {
+        access(userId, conversationId);
+        return recipientIds(conversationId, userId);
     }
 
     @Override
@@ -243,7 +253,7 @@ public class ConversationServiceImpl implements ConversationService {
                 .text(text)
                 .replyToStoryId(storyId)
                 .build();
-        return store(draft, recipientId);
+        return store(draft, conversation);
     }
 
     @Override
@@ -276,10 +286,48 @@ public class ConversationServiceImpl implements ConversationService {
         conversationRepository.touch(conversationId, message.getCreatedAt());
     }
 
-    private Message buildMessage(UUID userId, UUID recipientId, UUID conversationId, SendMessageRequest request) {
+    @Override
+    @Transactional
+    public void postSystemMessage(UUID conversationId, UUID actorId, String text) {
+        Conversation conversation = conversationRepository.findById(conversationId).orElseThrow(ApiException::notFound);
+        store(Message.builder()
+                .conversationId(conversationId)
+                .senderId(actorId)
+                .type(MessageType.SYSTEM)
+                .text(text)
+                .build(), conversation);
+    }
+
+    private Access access(UUID userId, UUID conversationId) {
+        ConversationParticipant me = requireParticipant(userId, conversationId);
+        Conversation conversation = conversationRepository.findById(conversationId).orElseThrow(ApiException::notFound);
+        if (conversation.getType() == ConversationType.GROUP) {
+            return new Access(conversation, me, null);
+        }
+        if (conversation.getType() == ConversationType.DATING) {
+            requireActiveMatch(conversation);
+        }
+        UUID otherUserId = Pairs.other(conversation.getUserAId(), conversation.getUserBId(), userId);
+        if (visibilityService.isBlockedBetween(userId, otherUserId)) {
+            throw ApiException.notFound();
+        }
+        return new Access(conversation, me, otherUserId);
+    }
+
+    private void requireActiveMatch(Conversation conversation) {
+        boolean active = matchRepository.findById(conversation.getMatchId())
+                .map(Match::getStatus)
+                .filter(status -> status == MatchStatus.ACTIVE)
+                .isPresent();
+        if (!active) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "This match has ended.");
+        }
+    }
+
+    private Message buildMessage(UUID userId, Access access, SendMessageRequest request) {
         MessageType type = parseType(request.type());
         Message.MessageBuilder message = Message.builder()
-                .conversationId(conversationId)
+                .conversationId(access.conversation().getId())
                 .senderId(userId)
                 .type(type)
                 .clientMessageId(request.clientMessageId())
@@ -297,13 +345,15 @@ public class ConversationServiceImpl implements ConversationService {
             case POST_SHARE -> {
                 requireField(request.sharedPostId(), "sharedPostId");
                 requireShareable(postRepository.findVisible(request.sharedPostId(), userId).isPresent()
-                        && postRepository.findVisible(request.sharedPostId(), recipientId).isPresent());
+                        && (access.otherUserId() == null
+                        || postRepository.findVisible(request.sharedPostId(), access.otherUserId()).isPresent()));
                 message.sharedPostId(request.sharedPostId());
             }
             case REEL_SHARE -> {
                 requireField(request.sharedReelId(), "sharedReelId");
                 requireShareable(reelRepository.findVisible(request.sharedReelId(), userId).isPresent()
-                        && reelRepository.findVisible(request.sharedReelId(), recipientId).isPresent());
+                        && (access.otherUserId() == null
+                        || reelRepository.findVisible(request.sharedReelId(), access.otherUserId()).isPresent()));
                 message.sharedReelId(request.sharedReelId());
             }
             default -> throw ApiException.invalid("type is not allowed");
@@ -331,9 +381,9 @@ public class ConversationServiceImpl implements ConversationService {
         }
     }
 
-    private void requireShareable(boolean visibleToBoth) {
-        if (!visibleToBoth) {
-            throw ApiException.rule("This cannot be shared with this person.");
+    private void requireShareable(boolean visible) {
+        if (!visible) {
+            throw ApiException.rule("This cannot be shared in this chat.");
         }
     }
 
@@ -354,25 +404,48 @@ public class ConversationServiceImpl implements ConversationService {
         Message message = messageRepository.findById(messageId)
                 .filter(found -> found.getDeletedAt() == null)
                 .orElseThrow(ApiException::notFound);
-        requireParticipant(userId, message.getConversationId());
-        requireReachable(userId, message.getConversationId());
+        Access access = access(userId, message.getConversationId());
+        boolean hidden = !message.getCreatedAt().isAfter(visibleAfter(access.me()))
+                || visibilityService.isBlockedBetween(userId, message.getSenderId());
+        if (hidden) {
+            throw ApiException.notFound();
+        }
         return message;
     }
 
     private void publishReaction(UUID userId, Message message, String emoji) {
-        UUID otherUserId = requireReachable(userId, message.getConversationId());
-        eventPublisher.publishEvent(
-                new MessageReactionEvent(message.getConversationId(), message.getId(), userId, otherUserId, emoji));
+        List<UUID> recipients = participantRepository
+                .findRecipients(message.getConversationId(), userId, false, message.getCreatedAt()).stream()
+                .map(RecipientRow::getUserId)
+                .toList();
+        eventPublisher.publishEvent(new MessageReactionEvent(message.getConversationId(), message.getId(), userId,
+                recipients, emoji));
     }
 
-    private Message store(Message draft, UUID recipientId) {
+    private Message store(Message draft, Conversation conversation) {
         Message message = messageRepository.saveAndFlush(draft);
-        conversationRepository.touch(message.getConversationId(), message.getCreatedAt());
-        boolean muted = participantRepository.findById(new ParticipantId(message.getConversationId(), recipientId))
-                .map(ConversationParticipant::isMuted)
-                .orElse(false);
-        eventPublisher.publishEvent(new MessageSentEvent(message, recipientId, muted));
+        conversationRepository.touch(conversation.getId(), message.getCreatedAt());
+        if (entityManager.contains(conversation)) {
+            entityManager.refresh(conversation);
+        }
+        boolean group = conversation.getType() == ConversationType.GROUP;
+        List<RecipientRow> recipients = participantRepository.findRecipients(conversation.getId(),
+                message.getSenderId(), !group, FAR_FUTURE);
+        eventPublisher.publishEvent(new MessageSentEvent(
+                message,
+                recipients.stream().map(RecipientRow::getUserId).toList(),
+                recipients.stream()
+                        .filter(row -> Boolean.TRUE.equals(row.getMuted()) || Boolean.TRUE.equals(row.getPending()))
+                        .map(RecipientRow::getUserId)
+                        .collect(Collectors.toSet()),
+                conversation.getTitle()));
         return message;
+    }
+
+    private List<UUID> recipientIds(UUID conversationId, UUID senderId) {
+        return participantRepository.findRecipients(conversationId, senderId, false, FAR_FUTURE).stream()
+                .map(RecipientRow::getUserId)
+                .toList();
     }
 
     private Conversation findOrCreateRegular(UUID userId, UUID otherUserId) {
@@ -407,31 +480,18 @@ public class ConversationServiceImpl implements ConversationService {
                 .orElseThrow(ApiException::notFound);
     }
 
-    private UUID requireReachable(UUID userId, UUID conversationId) {
-        Conversation conversation = requireOpenConversation(conversationId);
-        UUID otherUserId = Pairs.other(conversation.getUserAId(), conversation.getUserBId(), userId);
-        if (visibilityService.isBlockedBetween(userId, otherUserId)) {
-            throw ApiException.notFound();
-        }
-        return otherUserId;
-    }
-
-    private Conversation requireOpenConversation(UUID conversationId) {
-        Conversation conversation = conversationRepository.findById(conversationId).orElseThrow(ApiException::notFound);
-        if (conversation.getType() == ConversationType.DATING) {
-            boolean active = matchRepository.findById(conversation.getMatchId())
-                    .map(Match::getStatus)
-                    .filter(status -> status == MatchStatus.ACTIVE)
-                    .isPresent();
-            if (!active) {
-                throw new ApiException(ErrorCode.FORBIDDEN, "This match has ended.");
-            }
-        }
-        return conversation;
+    private Instant visibleAfter(ConversationParticipant participant) {
+        return participant.getClearedAt() == null ? Instant.EPOCH : participant.getClearedAt();
     }
 
     private Instant sortTime(Conversation conversation) {
         return conversation.getLastMessageAt() != null ? conversation.getLastMessageAt() : conversation.getCreatedAt();
+    }
+
+    private UUID otherUserId(Conversation conversation, UUID userId) {
+        return conversation.getType() == ConversationType.GROUP
+                ? null
+                : Pairs.other(conversation.getUserAId(), conversation.getUserBId(), userId);
     }
 
     private List<ConversationResponse> toResponses(UUID userId, List<Conversation> conversations) {
@@ -440,7 +500,8 @@ public class ConversationServiceImpl implements ConversationService {
         }
         List<UUID> ids = conversations.stream().map(Conversation::getId).toList();
         List<UUID> otherIds = conversations.stream()
-                .map(conversation -> Pairs.other(conversation.getUserAId(), conversation.getUserBId(), userId))
+                .map(conversation -> otherUserId(conversation, userId))
+                .filter(Objects::nonNull)
                 .toList();
         Map<UUID, UserSummaryResponse> users = userMapper.summariesById(otherIds);
         boolean viewerShowsStatus = userRepository.findById(userId).map(User::isShowOnlineStatus).orElse(false);
@@ -451,20 +512,28 @@ public class ConversationServiceImpl implements ConversationService {
                 .collect(Collectors.toSet());
         Map<UUID, ConversationParticipant> participants = participantRepository.findForUser(userId, ids).stream()
                 .collect(Collectors.toMap(participant -> participant.getId().getConversationId(), Function.identity()));
+        Map<UUID, Long> memberCounts = participantRepository.countMembers(ids).stream()
+                .collect(Collectors.toMap(MemberCountRow::getConversationId, MemberCountRow::getTotal));
+        Map<UUID, String> avatars = mediaService.urls(conversations.stream().map(Conversation::getAvatarMediaId).toList());
         Map<UUID, Long> unread = messageRepository.countUnread(userId, ids).stream()
                 .collect(Collectors.toMap(UnreadRow::getConversationId, UnreadRow::getTotal));
-        Map<UUID, MessageResponse> latest = messageMapper.toResponses(messageRepository.findLatest(ids)).stream()
+        Map<UUID, MessageResponse> latest = messageMapper.toResponses(messageRepository.findLatest(userId, ids)).stream()
                 .collect(Collectors.toMap(MessageResponse::conversationId, Function.identity()));
 
         return conversations.stream()
                 .map(conversation -> {
                     ConversationParticipant participant = participants.get(conversation.getId());
-                    UUID otherId = Pairs.other(conversation.getUserAId(), conversation.getUserBId(), userId);
+                    UUID otherId = otherUserId(conversation, userId);
+                    boolean group = conversation.getType() == ConversationType.GROUP;
                     return new ConversationResponse(
                             conversation.getId(),
                             Enums.value(conversation.getType()),
-                            users.get(otherId),
-                            online.contains(otherId),
+                            otherId == null ? null : users.get(otherId),
+                            otherId != null && online.contains(otherId),
+                            conversation.getTitle(),
+                            avatars.get(conversation.getAvatarMediaId()),
+                            memberCounts.getOrDefault(conversation.getId(), 0L),
+                            group ? Enums.value(participant.getRole()) : null,
                             latest.get(conversation.getId()),
                             unread.getOrDefault(conversation.getId(), 0L),
                             participant.getState() == ParticipantState.REQUEST,
@@ -474,5 +543,8 @@ public class ConversationServiceImpl implements ConversationService {
                             conversation.getCreatedAt());
                 })
                 .toList();
+    }
+
+    private record Access(Conversation conversation, ConversationParticipant me, UUID otherUserId) {
     }
 }

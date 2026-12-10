@@ -100,8 +100,19 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     @Query(value = "delete from saved_posts where post_id = :postId and user_id = :userId", nativeQuery = true)
     int deleteSave(UUID postId, UUID userId);
 
+    @Modifying
+    @Query(value = """
+            delete from collection_items where post_id = :postId
+              and collection_id in (select id from collections where user_id = :userId)
+            """, nativeQuery = true)
+    void removeFromCollections(UUID postId, UUID userId);
+
     @Query(value = "select post_id from saved_posts where user_id = :userId and post_id in (:postIds)", nativeQuery = true)
     List<UUID> findSavedIds(UUID userId, Collection<UUID> postIds);
+
+    @Modifying(flushAutomatically = true)
+    @Query(value = "update posts set deleted_at = now() where id = :id and deleted_at is null", nativeQuery = true)
+    int softDelete(UUID id);
 
     @Modifying
     @Query("update Post p set p.likeCount = p.likeCount + :delta where p.id = :id")

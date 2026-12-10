@@ -10,6 +10,8 @@ import java.util.UUID;
 
 public record Cursor(Instant time, UUID id) {
 
+    private static final long MAX_MICROS = 253_370_764_800_000_000L;
+
     private static final Cursor START = new Cursor(
             Instant.parse("9999-01-01T00:00:00Z"), UUID.fromString("ffffffff-ffff-ffff-ffff-ffffffffffff"));
 
@@ -30,6 +32,9 @@ public record Cursor(Instant time, UUID id) {
         try {
             String[] parts = new String(Base64.getUrlDecoder().decode(encoded), StandardCharsets.UTF_8).split("_", 2);
             long micros = Long.parseLong(parts[0]);
+            if (micros < 0 || micros > MAX_MICROS) {
+                throw new IllegalArgumentException("cursor out of range");
+            }
             Instant time = Instant.EPOCH.plus(micros, ChronoUnit.MICROS);
             return new Cursor(time, UUID.fromString(parts[1]));
         } catch (RuntimeException e) {

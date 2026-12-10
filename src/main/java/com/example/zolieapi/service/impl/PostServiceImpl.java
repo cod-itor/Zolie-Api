@@ -91,8 +91,6 @@ public class PostServiceImpl implements PostService {
         if (existing.isPresent()) {
             return get(userId, existing.get());
         }
-        rateLimiter.check("post", userId, 30, Duration.ofHours(1));
-
         PostType type = Enums.require(PostType.class, request.type(), "type");
         String caption = Texts.clean(request.caption(), MAX_CAPTION, "caption");
         List<UUID> mediaIds = request.mediaIds() == null ? List.of() : request.mediaIds().stream().distinct().toList();
@@ -100,6 +98,7 @@ public class PostServiceImpl implements PostService {
                 .map(mediaId -> mediaService.requireUsable(userId, mediaId, MediaPurpose.POST))
                 .toList();
         validateContent(type, caption, media, request.poll());
+        rateLimiter.check("post", userId, 30, Duration.ofHours(1));
 
         Post post = postRepository.save(Post.builder()
                 .authorId(userId)
@@ -136,6 +135,7 @@ public class PostServiceImpl implements PostService {
     @Transactional
     public PostResponse update(UUID userId, UUID postId, UpdatePostRequest request) {
         Post post = requireOwn(userId, postId);
+        rateLimiter.check("post-edit", userId, 30, Duration.ofHours(1));
         if (request.caption() != null) {
             String caption = Texts.clean(request.caption(), MAX_CAPTION, "caption");
             if (caption == null && (post.getType() == PostType.TEXT || post.getType() == PostType.POLL)) {
@@ -168,11 +168,11 @@ public class PostServiceImpl implements PostService {
     @Override
     @Transactional
     public void delete(UUID userId, UUID postId) {
-        Post post = requireOwn(userId, postId);
-        post.setDeletedAt(Instant.now());
-        postRepository.saveAndFlush(post);
-        postRepository.deleteMedia(postId);
-        userRepository.addPostCount(userId, -1);
+        requireOwn(userId, postId);
+        if (postRepository.softDelete(postId) == 1) {
+            postRepository.deleteMedia(postId);
+            userRepository.addPostCount(userId, -1);
+        }
     }
 
     @Override
@@ -256,6 +256,7 @@ public class PostServiceImpl implements PostService {
     @Transactional
     public SaveResponse unsave(UUID userId, UUID postId) {
         postRepository.deleteSave(postId, userId);
+        postRepository.removeFromCollections(postId, userId);
         return new SaveResponse(false);
     }
 
@@ -386,6 +387,7 @@ public class PostServiceImpl implements PostService {
     }
 
     private void changePin(Post post, boolean pinned) {
+        idempotencyService.lock("pin:" + post.getAuthorId());
         if (!pinned) {
             post.setPinnedAt(null);
             return;

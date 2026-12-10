@@ -1,0 +1,8 @@
+{$API_HOST} {
+	encode gzip
+	reverse_proxy api:8080
+}
+
+{$FILES_HOST} {
+	reverse_proxy storage:9000
+}

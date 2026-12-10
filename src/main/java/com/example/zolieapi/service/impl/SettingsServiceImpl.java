@@ -20,6 +20,7 @@ import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.service.FollowService;
 import com.example.zolieapi.service.SettingsService;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -31,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class SettingsServiceImpl implements SettingsService {
 
+    private static final int MAX_DEVICES = 10;
     private static final Set<String> THEMES = Set.of("system", "light", "dark");
     private static final Set<String> LOCALES = Set.of("km", "en");
 
@@ -134,7 +136,12 @@ public class SettingsServiceImpl implements SettingsService {
         if (deviceName != null) {
             device.setDeviceName(Texts.clean(deviceName));
         }
-        deviceTokenRepository.save(device);
+        deviceTokenRepository.saveAndFlush(device);
+        List<DeviceToken> devices = deviceTokenRepository.findByUserId(userId);
+        devices.stream()
+                .sorted(Comparator.comparing(DeviceToken::getLastSeenAt).reversed())
+                .skip(MAX_DEVICES)
+                .forEach(deviceTokenRepository::delete);
     }
 
     @Override

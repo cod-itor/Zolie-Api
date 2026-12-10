@@ -8,8 +8,8 @@ import java.time.LocalDate;
 
 public record SyncRequest(
         @NotBlank @Schema(example = "dara.sok") String username,
-        @NotBlank @Size(max = 50) @Schema(example = "Dara Sok") String displayName,
+        @NotBlank @Size(max = 200) @Schema(example = "Dara Sok") String displayName,
         @NotNull @Schema(example = "2000-05-17") LocalDate dateOfBirth,
-        @Schema(example = "true") boolean termsAccepted
+        @NotNull @Schema(example = "true") Boolean termsAccepted
 ) {
 }

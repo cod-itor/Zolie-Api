@@ -1,9 +1,17 @@
 package com.example.zolieapi.config;
 
+import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "zolie")
-public record ZolieProperties(Auth auth, Firebase firebase, Storage storage) {
+public record ZolieProperties(Auth auth, Firebase firebase, Storage storage, Cors cors) {
+
+    public record Cors(List<String> allowedOrigins) {
+
+        public List<String> origins() {
+            return allowedOrigins == null ? List.of() : allowedOrigins.stream().filter(origin -> !origin.isBlank()).toList();
+        }
+    }
 
     public record Auth(boolean devTokensEnabled) {
     }
@@ -15,10 +23,15 @@ public record ZolieProperties(Auth auth, Firebase firebase, Storage storage) {
         }
     }
 
-    public record Storage(String endpoint, String bucket, String accessKey, String secretKey, String publicBaseUrl) {
+    public record Storage(String endpoint, String publicEndpoint, String region, String bucket, String accessKey,
+                          String secretKey, String publicBaseUrl) {
 
         public boolean isConfigured() {
             return endpoint != null && !endpoint.isBlank();
+        }
+
+        public String presignEndpoint() {
+            return publicEndpoint == null || publicEndpoint.isBlank() ? endpoint : publicEndpoint;
         }
     }
 }

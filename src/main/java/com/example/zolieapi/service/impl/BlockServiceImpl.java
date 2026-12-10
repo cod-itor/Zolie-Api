@@ -5,7 +5,6 @@ import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
 import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.mapper.UserMapper;
-import com.example.zolieapi.model.Block;
 import com.example.zolieapi.model.id.BlockId;
 import com.example.zolieapi.repository.BlockRepository;
 import com.example.zolieapi.repository.CloseFriendRepository;
@@ -38,10 +37,7 @@ public class BlockServiceImpl implements BlockService {
         if (!userRepository.existsById(targetId)) {
             throw ApiException.notFound();
         }
-        BlockId id = new BlockId(userId, targetId);
-        if (!blockRepository.existsById(id)) {
-            blockRepository.save(Block.builder().id(id).build());
-        }
+        blockRepository.insertIfAbsent(userId, targetId);
         followService.removeBetween(userId, targetId);
         closeFriendRepository.deleteBetween(userId, targetId);
         matchRepository.blockBetween(userId, targetId, userId);

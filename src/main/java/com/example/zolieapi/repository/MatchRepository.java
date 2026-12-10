@@ -34,7 +34,8 @@ public interface MatchRepository extends JpaRepository<Match, UUID> {
 
     @Query(value = """
             select m.* from matches m
-            where (m.user_a_id = :userId or m.user_b_id = :userId) and m.status = 'active'
+            join users a on a.id = case when m.user_a_id = :userId then m.user_b_id else m.user_a_id end
+            where (m.user_a_id = :userId or m.user_b_id = :userId) and m.status = 'active' and a.status = 'active'
               and (m.created_at, m.id) < (:time, :id)
             order by m.created_at desc, m.id desc limit :limit
             """, nativeQuery = true)

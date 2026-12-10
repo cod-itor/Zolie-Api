@@ -21,6 +21,8 @@ public interface StoryService {
 
     List<StoryResponse> listByAuthor(UUID viewerId, UUID authorId);
 
+    StoryResponse get(UUID viewerId, UUID storyId);
+
     void markSeen(UUID viewerId, UUID storyId);
 
     CursorPage<UserSummaryResponse> listViewers(UUID userId, UUID storyId, String cursor, Integer limit);

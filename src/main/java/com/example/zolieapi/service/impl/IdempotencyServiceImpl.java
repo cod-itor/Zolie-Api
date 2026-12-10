@@ -18,16 +18,23 @@ public class IdempotencyServiceImpl implements IdempotencyService {
     private final IdempotencyKeyRepository idempotencyKeyRepository;
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public Optional<UUID> find(UUID userId, UUID key, String resourceType) {
         if (key == null) {
             return Optional.empty();
         }
+        idempotencyKeyRepository.lock("idempotency:" + userId + ":" + key);
         Optional<IdempotencyKey> existing = idempotencyKeyRepository.findById(new IdempotencyKeyId(userId, key));
         if (existing.isPresent() && !existing.get().getResourceType().equals(resourceType)) {
             throw ApiException.rule("This Idempotency-Key was already used for a different request.");
         }
         return existing.map(IdempotencyKey::getResourceId);
+    }
+
+    @Override
+    @Transactional
+    public void lock(String key) {
+        idempotencyKeyRepository.lock(key);
     }
 
     @Override

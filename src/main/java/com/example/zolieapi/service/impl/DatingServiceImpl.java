@@ -277,6 +277,7 @@ public class DatingServiceImpl implements DatingService {
     public void updateLocation(UUID userId, DatingLocationRequest request) {
         requireAdult(userId);
         requireProfile(userId);
+        rateLimiter.check("dating-location", userId, 10, Duration.ofHours(1));
         double lat = Math.round(request.lat() * LOCATION_PRECISION) / LOCATION_PRECISION;
         double lng = Math.round(request.lng() * LOCATION_PRECISION) / LOCATION_PRECISION;
         profileRepository.setLocation(userId, lat, lng);
@@ -406,7 +407,9 @@ public class DatingServiceImpl implements DatingService {
         profileRepository.lockPair(Pairs.first(userId, toUserId) + ":" + Pairs.second(userId, toUserId));
         boolean alreadyLiked = likeRepository.existsById(new UserPairId(userId, toUserId));
         if (!likedMe && !alreadyLiked && picksLeft(userId) <= 0) {
-            throw new ApiException(ErrorCode.DAILY_PICKS_USED);
+            long retryAfter = Duration.between(Instant.now(), picksWindowStart().plus(Duration.ofDays(1))).toSeconds();
+            throw new ApiException(ErrorCode.DAILY_PICKS_USED, ErrorCode.DAILY_PICKS_USED.getDefaultMessage(),
+                    Math.max(1, retryAfter));
         }
     }
 

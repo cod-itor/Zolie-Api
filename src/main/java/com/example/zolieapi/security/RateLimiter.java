@@ -27,6 +27,15 @@ public class RateLimiter {
         }
     }
 
+    public boolean tryAcquire(String action, Object subject, int limit, Duration period) {
+        try {
+            check(action, subject, limit, period);
+            return true;
+        } catch (ApiException e) {
+            return false;
+        }
+    }
+
     @Scheduled(fixedDelay = 300_000)
     public void evictExpired() {
         long now = System.currentTimeMillis();

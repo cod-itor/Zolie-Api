@@ -30,22 +30,28 @@ public interface HashtagRepository extends JpaRepository<Hashtag, UUID> {
             nativeQuery = true)
     void tagReel(UUID reelId, UUID hashtagId);
 
-    @Query(value = """
-            select h.tag as tag, count(*) as total
-            from hashtags h join post_hashtags ph on ph.hashtag_id = h.id join posts p on p.id = ph.post_id
-            join users a on a.id = p.author_id
-            where ph.created_at >= now() - interval '7 days' and p.deleted_at is null and p.visibility = 'public'
-              and a.account_type = 'public' and a.status = 'active'
+    String PUBLIC_USES = """
+            (select ph.hashtag_id, ph.created_at from post_hashtags ph
+                 join posts p on p.id = ph.post_id join users a on a.id = p.author_id
+                 where p.deleted_at is null and p.visibility = 'public'
+                   and a.account_type = 'public' and a.status = 'active'
+             union all
+             select rh.hashtag_id, rh.created_at from reel_hashtags rh
+                 join reels r on r.id = rh.reel_id join users a on a.id = r.author_id
+                 where r.deleted_at is null and r.status = 'ready' and r.visibility = 'public'
+                   and a.account_type = 'public' and a.status = 'active') uses \
+            """;
+
+    @Query(value = "select h.tag as tag, count(*) as total from hashtags h join " + PUBLIC_USES + """
+             on uses.hashtag_id = h.id
+            where uses.created_at >= now() - interval '7 days'
             group by h.tag order by count(*) desc, h.tag limit :limit
             """, nativeQuery = true)
     List<TagCountRow> findTrending(int limit);
 
-    @Query(value = """
-            select h.tag as tag, count(*) as total
-            from hashtags h join post_hashtags ph on ph.hashtag_id = h.id join posts p on p.id = ph.post_id
-            join users a on a.id = p.author_id
-            where h.tag ilike :pattern escape '\\' and p.deleted_at is null and p.visibility = 'public'
-              and a.account_type = 'public' and a.status = 'active'
+    @Query(value = "select h.tag as tag, count(*) as total from hashtags h join " + PUBLIC_USES + """
+             on uses.hashtag_id = h.id
+            where h.tag ilike :pattern escape '\\'
             group by h.tag order by count(*) desc, h.tag limit :limit
             """, nativeQuery = true)
     List<TagCountRow> search(String pattern, int limit);

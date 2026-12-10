@@ -1,6 +1,8 @@
 package com.example.zolieapi.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -17,8 +19,10 @@ public record MeResponse(
         String email,
         String accountType,
         String role,
-        String status,
-        String ageGroup,
+        @Schema(allowableValues = {"active", "suspended"}) String status,
+        Instant suspendedUntil,
+        @Schema(allowableValues = {"teen", "adult"}) String ageGroup,
+        @Schema(description = "Only returned to the account owner. It cannot be changed.") LocalDate dateOfBirth,
         int followerCount,
         int followingCount,
         int postCount,

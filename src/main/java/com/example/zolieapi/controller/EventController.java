@@ -8,10 +8,9 @@ import com.example.zolieapi.dto.response.EventResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
 import com.example.zolieapi.security.CurrentUser;
 import com.example.zolieapi.service.EventService;
-import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.validation.Valid;
 import java.time.Instant;
 import java.util.UUID;
@@ -32,14 +31,13 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/events")
 @RequiredArgsConstructor
-@Tag(name = "26. Events")
 public class EventController {
 
     private final EventService eventService;
     private final CurrentUser currentUser;
 
     @GetMapping
-    @Operation(summary = "What's on: upcoming events, soonest first (guests see public events)")
+    @SecurityRequirements
     public CursorPage<EventResponse> listUpcoming(
             @Parameter(description = "Only events still running at or after this time. Defaults to now.")
             @RequestParam(required = false) Instant from,
@@ -55,44 +53,38 @@ public class EventController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "Host an event")
     public EventResponse create(@Valid @RequestBody EventRequest request) {
         return eventService.create(currentUser.id(), request);
     }
 
     @GetMapping("/{id}")
-    @Operation(summary = "Get one event with my RSVP and the friends who are going")
+    @SecurityRequirements
     public EventResponse get(@PathVariable UUID id) {
         return eventService.get(currentUser.idOrGuest(), id);
     }
 
     @PatchMapping("/{id}")
-    @Operation(summary = "Edit my event")
     public EventResponse update(@PathVariable UUID id, @Valid @RequestBody UpdateEventRequest request) {
         return eventService.update(currentUser.id(), id, request);
     }
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    @Operation(summary = "Cancel my event")
     public void cancel(@PathVariable UUID id) {
         eventService.cancel(currentUser.id(), id);
     }
 
     @PutMapping("/{id}/rsvp")
-    @Operation(summary = "Mark myself as interested or going")
     public EventResponse rsvp(@PathVariable UUID id, @Valid @RequestBody RsvpRequest request) {
         return eventService.rsvp(currentUser.id(), id, request.status());
     }
 
     @DeleteMapping("/{id}/rsvp")
-    @Operation(summary = "Remove my RSVP")
     public EventResponse removeRsvp(@PathVariable UUID id) {
         return eventService.removeRsvp(currentUser.id(), id);
     }
 
     @GetMapping("/{id}/attendees")
-    @Operation(summary = "List who is going or interested (when the host shows the guest list)")
     public CursorPage<UserSummaryResponse> listAttendees(
             @PathVariable UUID id,
             @Parameter(schema = @Schema(allowableValues = {"going", "interested"}))

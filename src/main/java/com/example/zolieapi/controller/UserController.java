@@ -6,8 +6,7 @@ import com.example.zolieapi.dto.response.UserSummaryResponse;
 import com.example.zolieapi.security.CurrentUser;
 import com.example.zolieapi.service.FollowService;
 import com.example.zolieapi.service.ProfileService;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,7 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/users")
 @RequiredArgsConstructor
-@Tag(name = "04. Users")
 public class UserController {
 
     private final ProfileService profileService;
@@ -27,13 +25,12 @@ public class UserController {
     private final CurrentUser currentUser;
 
     @GetMapping("/{username}")
-    @Operation(summary = "Get a profile by username (guests can see public accounts)")
+    @SecurityRequirements
     public ProfileResponse getProfile(@PathVariable String username) {
         return profileService.getByUsername(currentUser.idOrGuest(), username);
     }
 
     @GetMapping("/{id}/followers")
-    @Operation(summary = "List an account's followers")
     public CursorPage<UserSummaryResponse> listFollowers(@PathVariable UUID id,
                                                          @RequestParam(required = false) String cursor,
                                                          @RequestParam(required = false) Integer limit) {
@@ -41,7 +38,6 @@ public class UserController {
     }
 
     @GetMapping("/{id}/following")
-    @Operation(summary = "List the accounts someone follows")
     public CursorPage<UserSummaryResponse> listFollowing(@PathVariable UUID id,
                                                          @RequestParam(required = false) String cursor,
                                                          @RequestParam(required = false) Integer limit) {

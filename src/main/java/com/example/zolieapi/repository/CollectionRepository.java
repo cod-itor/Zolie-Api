@@ -19,8 +19,10 @@ public interface CollectionRepository extends JpaRepository<SavedCollection, UUI
     long countByUserId(UUID userId);
 
     @Query(value = """
-            select collection_id as collectionId, count(*) as total from collection_items
-            where collection_id in (:collectionIds) group by collection_id
+            select i.collection_id as collectionId, count(*) as total
+            from collection_items i left join posts p on p.id = i.post_id
+            where i.collection_id in (:collectionIds) and (i.post_id is null or p.deleted_at is null)
+            group by i.collection_id
             """, nativeQuery = true)
     List<ItemCountRow> countItems(Collection<UUID> collectionIds);
 

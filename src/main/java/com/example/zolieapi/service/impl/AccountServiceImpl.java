@@ -16,6 +16,7 @@ import com.example.zolieapi.model.DatingProfile;
 import com.example.zolieapi.model.NotificationPreference;
 import com.example.zolieapi.model.User;
 import com.example.zolieapi.dto.response.DeletionResponse;
+import com.example.zolieapi.model.enums.AccountStatus;
 import com.example.zolieapi.model.enums.AccountType;
 import com.example.zolieapi.model.enums.MediaPurpose;
 import com.example.zolieapi.repository.DatingProfileRepository;
@@ -24,6 +25,7 @@ import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.security.AuthUser;
 import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.AccountService;
+import com.example.zolieapi.service.IdempotencyService;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.PlaceService;
 import com.google.firebase.auth.AuthErrorCode;
@@ -33,6 +35,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
@@ -49,6 +52,8 @@ public class AccountServiceImpl implements AccountService {
     private static final Pattern USERNAME = Pattern.compile("^[a-z0-9._]{3,30}$");
     private static final int MAX_DISPLAY_NAME = 50;
     private static final int MAX_BIO = 300;
+    private static final Set<String> RESERVED_USERNAMES = Set.of("admin", "administrator", "zolie", "support",
+            "help", "official", "moderator", "staff", "security", "system", "root", "sneh");
     private static final int MAX_CITY = 80;
     private static final int MAX_WEBSITE = 200;
     private static final Duration DELETION_GRACE = Duration.ofDays(30);
@@ -62,12 +67,14 @@ public class AccountServiceImpl implements AccountService {
     private final MediaService mediaService;
     private final PlaceService placeService;
     private final SettingsMapper settingsMapper;
+    private final IdempotencyService idempotencyService;
     private final RateLimiter rateLimiter;
     private final ObjectProvider<FirebaseAuth> firebaseAuth;
 
     @Override
     @Transactional
     public MeResponse sync(AuthUser authUser, SyncRequest request) {
+        idempotencyService.lock("sync:" + authUser.firebaseUid());
         Optional<User> existing = userRepository.findByFirebaseUid(authUser.firebaseUid());
         if (existing.isPresent()) {
             return toResponse(existing.get());
@@ -139,6 +146,9 @@ public class AccountServiceImpl implements AccountService {
     @Transactional
     public void deleteAccount(UUID userId) {
         User user = requireUser(userId);
+        if (user.getStatus() == AccountStatus.SUSPENDED) {
+            throw new ApiException(ErrorCode.ACCOUNT_SUSPENDED, "A suspended account cannot be deleted until the suspension ends.");
+        }
         userRepository.releaseFollowerCounts(userId);
         userRepository.releaseFollowingCounts(userId);
         userRepository.releasePostLikeCounts(userId);
@@ -149,6 +159,10 @@ public class AccountServiceImpl implements AccountService {
         userRepository.releaseCommentLikeCounts(userId);
         userRepository.releaseEventGoingCounts(userId);
         userRepository.releaseEventInterestedCounts(userId);
+        userRepository.releaseStoryViewCounts(userId);
+        userRepository.releaseStickerResponseCounts(userId);
+        userRepository.promoteGroupSuccessors(userId);
+        userRepository.deleteGroupsOnlyMemberOf(userId);
         userRepository.delete(user);
         userRepository.flush();
         deleteFirebaseAccount(user.getFirebaseUid());
@@ -158,6 +172,9 @@ public class AccountServiceImpl implements AccountService {
     @Transactional
     public DeletionResponse requestDeletion(UUID userId, String reason) {
         User user = requireUser(userId);
+        if (user.getStatus() == AccountStatus.SUSPENDED) {
+            throw new ApiException(ErrorCode.ACCOUNT_SUSPENDED, "A suspended account cannot be deleted until the suspension ends.");
+        }
         Instant now = Instant.now();
         user.setDeletionRequestedAt(now);
         user.setDeleteAfter(now.plus(DELETION_GRACE));
@@ -195,7 +212,8 @@ public class AccountServiceImpl implements AccountService {
     public AvailabilityResponse checkUsername(String username, String clientAddress) {
         rateLimiter.check("username-check", clientAddress, 30, Duration.ofMinutes(1));
         String normalized = username.trim().toLowerCase();
-        boolean available = USERNAME.matcher(normalized).matches() && !userRepository.existsByUsername(normalized);
+        boolean available = USERNAME.matcher(normalized).matches() && !RESERVED_USERNAMES.contains(normalized)
+                && !userRepository.existsByUsername(normalized);
         return new AvailabilityResponse(normalized, available);
     }
 
@@ -219,7 +237,7 @@ public class AccountServiceImpl implements AccountService {
     }
 
     private void validateNewAccount(SyncRequest request, String username, String email) {
-        if (!request.termsAccepted()) {
+        if (!Boolean.TRUE.equals(request.termsAccepted())) {
             throw ApiException.rule("You must accept the terms to create an account.");
         }
         LocalDate dateOfBirth = request.dateOfBirth();
@@ -252,6 +270,10 @@ public class AccountServiceImpl implements AccountService {
         if (!USERNAME.matcher(normalized).matches()) {
             throw ApiException.rule("username must be 3 to 30 characters: letters, numbers, dots or underscores.");
         }
+        if (RESERVED_USERNAMES.contains(normalized)) {
+            throw new ApiException(ErrorCode.USERNAME_TAKEN);
+        }
+        idempotencyService.lock("username:" + normalized);
         return normalized;
     }
 
@@ -301,7 +323,9 @@ public class AccountServiceImpl implements AccountService {
                 Enums.value(user.getAccountType()),
                 Enums.value(user.getRole()),
                 Enums.value(user.getStatus()),
+                user.getSuspendedUntil(),
                 Ages.group(user.getDateOfBirth()),
+                user.getDateOfBirth(),
                 user.getFollowerCount(),
                 user.getFollowingCount(),
                 user.getPostCount(),

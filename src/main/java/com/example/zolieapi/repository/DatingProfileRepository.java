@@ -58,7 +58,7 @@ public interface DatingProfileRepository extends JpaRepository<DatingProfile, UU
                   where l.from_user_id = :viewer and l.to_user_id = c.user_id)
               and not exists (select 1 from dating_passes p
                   where p.from_user_id = :viewer and p.to_user_id = c.user_id)
-            order by ST_Distance(me.location, c.location), c.user_id
+            order by floor(ST_Distance(me.location, c.location) / 5000), c.user_id
             limit :limit
             """, nativeQuery = true)
     List<CandidateRow> findCandidates(UUID viewer, int limit);

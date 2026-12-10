@@ -2,9 +2,11 @@ package com.example.zolieapi.dto.request;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record ReelViewsRequest(
-        @NotEmpty @Valid List<ReelViewRequest> views
+        @NotEmpty @Size(max = 50) @Valid List<@NotNull ReelViewRequest> views
 ) {
 }

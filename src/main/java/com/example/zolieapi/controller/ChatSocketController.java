@@ -9,8 +9,10 @@ import com.example.zolieapi.dto.response.TypingResponse;
 import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.exception.ErrorCode;
 import com.example.zolieapi.exception.ErrorResponse;
+import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.ConversationService;
 import java.security.Principal;
+import java.time.Duration;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
@@ -30,6 +32,7 @@ public class ChatSocketController {
 
     private final ConversationService conversationService;
     private final SimpMessagingTemplate messagingTemplate;
+    private final RateLimiter rateLimiter;
 
     @MessageMapping("/conversations/{id}/messages")
     public void send(@DestinationVariable UUID id, @Payload SendMessageRequest request, Principal principal) {
@@ -41,14 +44,20 @@ public class ChatSocketController {
     @MessageMapping("/conversations/{id}/typing")
     public void typing(@DestinationVariable UUID id, @Payload TypingRequest request, Principal principal) {
         UUID userId = userId(principal);
-        UUID otherUserId = conversationService.otherParticipant(userId, id);
-        messagingTemplate.convertAndSendToUser(otherUserId.toString(), TYPING_QUEUE,
-                new TypingResponse(id, userId, request.typing()));
+        if (!rateLimiter.tryAcquire("typing", userId + ":" + id, 1, Duration.ofSeconds(2))) {
+            return;
+        }
+        TypingResponse response = new TypingResponse(id, userId, request.typing());
+        conversationService.recipientsOf(userId, id).forEach(recipientId ->
+                messagingTemplate.convertAndSendToUser(recipientId.toString(), TYPING_QUEUE, response));
     }
 
     @MessageMapping("/conversations/{id}/read")
     public void read(@DestinationVariable UUID id, @Payload ReadRequest request, Principal principal) {
-        conversationService.markRead(userId(principal), id, request.lastReadMessageId());
+        UUID userId = userId(principal);
+        if (rateLimiter.tryAcquire("read", userId + ":" + id, 2, Duration.ofSeconds(1))) {
+            conversationService.markRead(userId, id, request.lastReadMessageId());
+        }
     }
 
     @MessageExceptionHandler(ApiException.class)

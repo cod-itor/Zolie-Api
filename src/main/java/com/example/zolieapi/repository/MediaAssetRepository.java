@@ -13,6 +13,8 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID> {
             select exists (select 1 from post_media where media_id = :mediaId)
                 or exists (select 1 from reels where video_id = :mediaId)
                 or exists (select 1 from stories where media_id = :mediaId)
+                or exists (select 1 from events where cover_media_id = :mediaId)
+                or exists (select 1 from sounds where audio_media_id = :mediaId)
             """, nativeQuery = true)
     boolean isAttached(UUID mediaId);
 
@@ -21,7 +23,25 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID> {
             nativeQuery = true)
     int deleteAbandonedUploads();
 
-    @Query(value = "select id, object_key as objectKey from media_deletion_queue order by queued_at limit :limit",
+    @Modifying
+    @Query(value = """
+            delete from media_assets m
+            where m.created_at < now() - interval '24 hours'
+              and m.purpose in ('post', 'story', 'reel', 'chat', 'event', 'sound')
+              and not exists (select 1 from post_media x where x.media_id = m.id)
+              and not exists (select 1 from stories x where x.media_id = m.id)
+              and not exists (select 1 from reels x where x.video_id = m.id or x.thumbnail_id = m.id)
+              and not exists (select 1 from messages x where x.media_id = m.id)
+              and not exists (select 1 from events x where x.cover_media_id = m.id)
+              and not exists (select 1 from sounds x where x.audio_media_id = m.id)
+            """, nativeQuery = true)
+    int deleteUnusedUploads();
+
+    @Modifying
+    @Query(value = "delete from notifications where created_at < now() - interval '90 days'", nativeQuery = true)
+    int deleteOldNotifications();
+
+    @Query(value = "select id, object_key as objectKey from media_deletion_queue where attempts < 20 order by queued_at limit :limit",
             nativeQuery = true)
     List<DeletionRow> findQueuedDeletions(int limit);
 

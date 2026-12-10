@@ -16,6 +16,8 @@ public enum ErrorCode {
     UNDER_18(HttpStatus.FORBIDDEN, "Dating is available from age 18."),
     DATING_PROFILE_REQUIRED(HttpStatus.FORBIDDEN, "Create a dating profile first."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "Not found."),
+    NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "This API only answers with JSON."),
+    UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the body as application/json."),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "This method is not supported here."),
     CONFLICT(HttpStatus.CONFLICT, "This conflicts with existing data."),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "This username is already taken."),
@@ -25,12 +27,13 @@ public enum ErrorCode {
     ALREADY_VOTED(HttpStatus.CONFLICT, "You already voted in this poll."),
     ALREADY_REPORTED(HttpStatus.CONFLICT, "You already reported this."),
     ALREADY_ANSWERED(HttpStatus.CONFLICT, "You already answered this sticker."),
-    FILE_TOO_LARGE(HttpStatus.PAYLOAD_TOO_LARGE, "The file is too big."),
-    RULE_VIOLATION(HttpStatus.UNPROCESSABLE_ENTITY, "The request breaks a rule."),
-    UNDER_13(HttpStatus.UNPROCESSABLE_ENTITY, "You must be at least 13 years old."),
-    POLL_ENDED(HttpStatus.UNPROCESSABLE_ENTITY, "This poll has ended."),
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The file is too big."),
+    RULE_VIOLATION(HttpStatus.UNPROCESSABLE_CONTENT, "The request breaks a rule."),
+    UNDER_13(HttpStatus.UNPROCESSABLE_CONTENT, "You must be at least 13 years old."),
+    POLL_ENDED(HttpStatus.UNPROCESSABLE_CONTENT, "This poll has ended."),
     DAILY_PICKS_USED(HttpStatus.TOO_MANY_REQUESTS, "You used all of today's picks. New picks arrive tomorrow."),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Try again later."),
+    STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "File storage is not available right now. Try again in a moment."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong.");
 
     private final HttpStatus status;

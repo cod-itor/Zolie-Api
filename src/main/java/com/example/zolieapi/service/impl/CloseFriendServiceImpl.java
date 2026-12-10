@@ -5,7 +5,6 @@ import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
 import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.mapper.UserMapper;
-import com.example.zolieapi.model.CloseFriend;
 import com.example.zolieapi.model.id.CloseFriendId;
 import com.example.zolieapi.repository.CloseFriendRepository;
 import com.example.zolieapi.repository.UserRepository;
@@ -32,10 +31,7 @@ public class CloseFriendServiceImpl implements CloseFriendService {
             throw ApiException.rule("You cannot add yourself to Close Friends.");
         }
         visibilityService.requireReachableUser(userId, friendId);
-        CloseFriendId id = new CloseFriendId(userId, friendId);
-        if (!closeFriendRepository.existsById(id)) {
-            closeFriendRepository.save(CloseFriend.builder().id(id).build());
-        }
+        closeFriendRepository.insertIfAbsent(userId, friendId);
     }
 
     @Override

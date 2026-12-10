@@ -20,6 +20,7 @@ import com.example.zolieapi.model.enums.NotificationTarget;
 import com.example.zolieapi.model.enums.NotificationType;
 import com.example.zolieapi.model.enums.ReelStatus;
 import com.example.zolieapi.model.enums.Visibility;
+import com.example.zolieapi.repository.PostRepository.ReactionRow;
 import com.example.zolieapi.repository.ReelRepository;
 import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.HashtagService;
@@ -70,13 +71,12 @@ public class ReelServiceImpl implements ReelService {
         if (existing.isPresent()) {
             return get(userId, existing.get());
         }
-        rateLimiter.check("reel", userId, 20, Duration.ofHours(1));
-
         MediaAsset video = mediaService.requireUsable(userId, request.videoMediaId(), MediaPurpose.REEL);
         if (video.getDurationMs() == null || video.getDurationMs() > MAX_REEL_MS) {
             throw ApiException.rule("Reels can be at most 90 seconds long.");
         }
         String caption = Texts.clean(request.caption(), MAX_CAPTION, "caption");
+        rateLimiter.check("reel", userId, 20, Duration.ofHours(1));
         Reel reel = reelRepository.save(Reel.builder()
                 .authorId(userId)
                 .videoId(video.getId())
@@ -110,8 +110,7 @@ public class ReelServiceImpl implements ReelService {
         if (!reel.getAuthorId().equals(userId)) {
             throw ApiException.forbidden();
         }
-        reelRepository.delete(reel);
-        reelRepository.flush();
+        reelRepository.deleteQuietly(reelId);
         mediaService.deleteAll(Arrays.asList(reel.getVideoId(), reel.getThumbnailId()));
     }
 
@@ -163,7 +162,9 @@ public class ReelServiceImpl implements ReelService {
         } else if (reaction != null && !reaction.isBlank()) {
             reelRepository.updateReaction(reelId, userId, emoji);
         }
-        return new LikeResponse(true, emoji, reelRepository.findLikeCount(reelId));
+        String current = reelRepository.findMyReactions(userId, List.of(reelId)).stream()
+                .map(ReactionRow::getReaction).findFirst().orElse(emoji);
+        return new LikeResponse(true, current, reelRepository.findLikeCount(reelId));
     }
 
     @Override
@@ -175,7 +176,8 @@ public class ReelServiceImpl implements ReelService {
         if (reelRepository.deleteLike(reelId, userId) == 1) {
             reelRepository.addLikeCount(reelId, -1);
         }
-        return new LikeResponse(false, null, reelRepository.findLikeCount(reelId));
+        boolean visible = reelRepository.findVisible(reelId, userId).isPresent();
+        return new LikeResponse(false, null, visible ? reelRepository.findLikeCount(reelId) : 0);
     }
 
     @Override
@@ -190,6 +192,7 @@ public class ReelServiceImpl implements ReelService {
     @Transactional
     public SaveResponse unsave(UUID userId, UUID reelId) {
         reelRepository.deleteSave(reelId, userId);
+        reelRepository.removeFromCollections(reelId, userId);
         return new SaveResponse(false);
     }
 

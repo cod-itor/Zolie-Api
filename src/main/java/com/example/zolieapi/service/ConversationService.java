@@ -7,11 +7,14 @@ import com.example.zolieapi.dto.response.MessageResponse;
 import com.example.zolieapi.dto.response.ReadReceiptResponse;
 import com.example.zolieapi.model.Message;
 import com.example.zolieapi.model.enums.MessageType;
+import java.util.List;
 import java.util.UUID;
 
 public interface ConversationService {
 
     CursorPage<ConversationResponse> list(UUID userId, String folder, String query, String cursor, Integer limit);
+
+    ConversationResponse get(UUID userId, UUID conversationId);
 
     ConversationResponse open(UUID userId, UUID otherUserId);
 
@@ -33,11 +36,13 @@ public interface ConversationService {
 
     MessageResponse removeReaction(UUID userId, UUID messageId);
 
-    UUID otherParticipant(UUID userId, UUID conversationId);
+    List<UUID> recipientsOf(UUID userId, UUID conversationId);
 
     Message deliverDirect(UUID senderId, UUID recipientId, MessageType type, String text, UUID storyId);
 
     UUID openDating(UUID matchId, UUID firstUserId, UUID secondUserId);
 
     void addIntro(UUID conversationId, UUID senderId, String text);
+
+    void postSystemMessage(UUID conversationId, UUID actorId, String text);
 }

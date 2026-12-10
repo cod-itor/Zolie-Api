@@ -20,7 +20,6 @@ import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.ReportTargetService;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -96,8 +95,7 @@ public class ReportTargetServiceImpl implements ReportTargetService {
             case COMMENT -> commentRepository.findById(targetId).filter(comment -> comment.getDeletedAt() == null)
                     .ifPresent(this::removeComment);
             case STORY -> storyRepository.findById(targetId).ifPresent(story -> {
-                storyRepository.delete(story);
-                storyRepository.flush();
+                storyRepository.deleteQuietly(story.getId());
                 mediaService.deleteAll(Arrays.asList(story.getMediaId()));
             });
             case MESSAGE -> messageRepository.findById(targetId).ifPresent(message -> message.setDeletedAt(Instant.now()));
@@ -105,15 +103,14 @@ public class ReportTargetServiceImpl implements ReportTargetService {
     }
 
     private void removePost(Post post) {
-        post.setDeletedAt(Instant.now());
-        postRepository.saveAndFlush(post);
-        postRepository.deleteMedia(post.getId());
-        userRepository.addPostCount(post.getAuthorId(), -1);
+        if (postRepository.softDelete(post.getId()) == 1) {
+            postRepository.deleteMedia(post.getId());
+            userRepository.addPostCount(post.getAuthorId(), -1);
+        }
     }
 
     private void removeReel(Reel reel) {
-        reelRepository.delete(reel);
-        reelRepository.flush();
+        reelRepository.deleteQuietly(reel.getId());
         mediaService.deleteAll(Arrays.asList(reel.getVideoId(), reel.getThumbnailId()));
     }
 

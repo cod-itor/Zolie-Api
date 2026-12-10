@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessagingException;
-import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ChannelInterceptor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
@@ -29,6 +28,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
             "/user/queue/acks",
             "/user/queue/receipts",
             "/user/queue/reactions",
+            "/user/queue/conversations",
             "/user/queue/typing",
             "/user/queue/notifications",
             "/user/queue/errors");
@@ -46,7 +46,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
             case CONNECT -> accessor.setUser(authenticate(accessor.getFirstNativeHeader(AUTHORIZATION)));
             case SUBSCRIBE -> {
                 requireUser(accessor);
-                if (!SUBSCRIBABLE.contains(accessor.getDestination())) {
+                if (accessor.getDestination() == null || !SUBSCRIBABLE.contains(accessor.getDestination())) {
                     throw new MessagingException("FORBIDDEN");
                 }
             }

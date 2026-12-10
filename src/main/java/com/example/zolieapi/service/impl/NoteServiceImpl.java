@@ -30,11 +30,17 @@ public class NoteServiceImpl implements NoteService {
     @Transactional
     public NoteResponse setMine(UUID userId, String text) {
         Instant now = Instant.now();
-        UserNote note = noteRepository.findById(userId).orElseGet(() -> UserNote.builder().userId(userId).build());
-        note.setText(Texts.required(text, MAX_TEXT, "text"));
-        note.setCreatedAt(now);
-        note.setExpiresAt(now.plus(LIFETIME));
-        return toResponses(userId, List.of(noteRepository.saveAndFlush(note))).get(0);
+        String cleaned = Texts.required(text, MAX_TEXT, "text");
+        if (noteRepository.existsById(userId)) {
+            noteRepository.deleteById(userId);
+            noteRepository.flush();
+        }
+        UserNote note = noteRepository.saveAndFlush(UserNote.builder()
+                .userId(userId)
+                .text(cleaned)
+                .expiresAt(now.plus(LIFETIME))
+                .build());
+        return toResponses(userId, List.of(note)).get(0);
     }
 
     @Override

@@ -25,12 +25,6 @@ public interface InterestRepository extends JpaRepository<Interest, Integer> {
     @Query(value = "insert into user_interests (user_id, interest_id) values (:userId, :interestId)", nativeQuery = true)
     void addForUser(UUID userId, int interestId);
 
-    @Query(value = """
-            select i.* from interests i join dating_profile_interests di on di.interest_id = i.id
-            where di.user_id = :userId order by i.id
-            """, nativeQuery = true)
-    List<Interest> findByDatingProfile(UUID userId);
-
     @Modifying
     @Query(value = "delete from dating_profile_interests where user_id = :userId", nativeQuery = true)
     void deleteForDatingProfile(UUID userId);

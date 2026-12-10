@@ -22,6 +22,7 @@ import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.CommentService;
 import com.example.zolieapi.service.MentionService;
 import com.example.zolieapi.service.NotificationService;
+import com.example.zolieapi.service.VisibilityService;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -45,6 +46,7 @@ public class CommentServiceImpl implements CommentService {
     private final ReelRepository reelRepository;
     private final MentionService mentionService;
     private final NotificationService notificationService;
+    private final VisibilityService visibilityService;
     private final RateLimiter rateLimiter;
     private final UserMapper userMapper;
 
@@ -124,6 +126,9 @@ public class CommentServiceImpl implements CommentService {
         rateLimiter.check("like", userId, 120, Duration.ofMinutes(1));
         Comment comment = requireComment(commentId);
         requireContentAuthor(userId, comment);
+        if (visibilityService.isBlockedBetween(userId, comment.getAuthorId())) {
+            throw ApiException.notFound();
+        }
         if (commentRepository.insertLike(commentId, userId) == 1) {
             commentRepository.addLikeCount(commentId, 1);
             notificationService.send(comment.getAuthorId(), userId, NotificationType.COMMENT_LIKE,
@@ -135,11 +140,14 @@ public class CommentServiceImpl implements CommentService {
     @Override
     @Transactional
     public LikeResponse unlike(UUID userId, UUID commentId) {
-        requireComment(commentId);
+        Comment comment = requireComment(commentId);
         if (commentRepository.deleteLike(commentId, userId) == 1) {
             commentRepository.addLikeCount(commentId, -1);
         }
-        return new LikeResponse(false, null, commentRepository.findLikeCount(commentId));
+        boolean visible = comment.getPostId() != null
+                ? postRepository.findVisible(comment.getPostId(), userId).isPresent()
+                : reelRepository.findVisible(comment.getReelId(), userId).isPresent();
+        return new LikeResponse(false, null, visible ? commentRepository.findLikeCount(commentId) : 0);
     }
 
     private void requireCommentsEnabled(boolean enabled) {
@@ -163,6 +171,9 @@ public class CommentServiceImpl implements CommentService {
                 && Objects.equals(parent.getReelId(), draft.getReelId());
         if (!sameContent) {
             throw ApiException.rule("The parent comment belongs to different content.");
+        }
+        if (visibilityService.isBlockedBetween(draft.getAuthorId(), parent.getAuthorId())) {
+            throw ApiException.notFound();
         }
         return parent.getParentId() != null ? parent.getParentId() : parent.getId();
     }
