@@ -34,9 +34,11 @@ public class MuteServiceImpl implements MuteService {
             throw ApiException.rule("You cannot mute yourself.");
         }
         visibilityService.requireReachableUser(userId, targetId);
-        boolean posts = request == null || Boolean.TRUE.equals(request.posts());
-        boolean stories = request == null || Boolean.TRUE.equals(request.stories());
-        boolean notes = request == null || Boolean.TRUE.equals(request.notes());
+        boolean muteAll = request == null
+                || (request.posts() == null && request.stories() == null && request.notes() == null);
+        boolean posts = muteAll || Boolean.TRUE.equals(request.posts());
+        boolean stories = muteAll || Boolean.TRUE.equals(request.stories());
+        boolean notes = muteAll || Boolean.TRUE.equals(request.notes());
         MuteId id = new MuteId(userId, targetId);
         if (!posts && !stories && !notes) {
             muteRepository.findById(id).ifPresent(muteRepository::delete);
