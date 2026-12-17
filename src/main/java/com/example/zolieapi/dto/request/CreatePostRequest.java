@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Schema(example = "{\"type\": \"text\", \"caption\": \"Sunset in Kampot #KampotWeekend\", \"visibility\": \"public\"}")
@@ -20,6 +21,8 @@ public record CreatePostRequest(
         UUID soundId,
         @Size(max = 20) String textBackground,
         @Size(max = 20) String textStyle,
-        Boolean commentsEnabled
+        Boolean commentsEnabled,
+        @Schema(description = "Alt text per media item, keyed by mediaId (at most 300 characters each)")
+        @Size(max = 10) Map<@NotNull UUID, @Size(max = 1200) String> altTexts
 ) {
 }

@@ -6,7 +6,11 @@ import jakarta.persistence.Converter;
 public enum StickerType {
     QUESTION,
     EMOJI_SLIDER,
-    COUNTDOWN;
+    COUNTDOWN,
+    POLL,
+    QUIZ,
+    LINK,
+    MENTION;
 
     @Converter(autoApply = true)
     public static class JpaConverter extends LowercaseEnumConverter<StickerType> {

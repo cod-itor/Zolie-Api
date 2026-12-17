@@ -26,6 +26,8 @@ Settings:
   GET /me/devices: List my devices
   POST /me/devices: Register this phone for push
   DELETE /me/devices/{token}: Remove this phone on logout
+  GET /me/hidden-words: Get my hidden words
+  PUT /me/hidden-words: Set my hidden words
 
 Login Activity:
   GET /me/login-activity: List my recent logins
@@ -55,6 +57,14 @@ Blocks:
   DELETE /users/{id}/block: Unblock someone
   GET /me/blocks: List who I blocked
 
+Mute and Restrict:
+  PUT /users/{id}/mute: Mute someone's posts, stories or notes
+  DELETE /users/{id}/mute: Unmute someone
+  GET /me/muted: List who I muted
+  PUT /users/{id}/restrict: Restrict someone
+  DELETE /users/{id}/restrict: Unrestrict someone
+  GET /me/restricted: List who I restricted
+
 Close Friends:
   GET /me/close-friends: List my Close Friends
   PUT /me/close-friends/{userId}: Add a Close Friend
@@ -79,6 +89,7 @@ Posts:
   PUT /posts/{id}/like: Like or react to a post
   DELETE /posts/{id}/like: Remove my like
   GET /posts/{id}/likes: List who liked a post
+  GET /posts/{id}/reactions: List who reacted and with what
   POST /posts/{id}/poll/votes: Vote in a poll
   PUT /posts/{id}/save: Save a post
   DELETE /posts/{id}/save: Unsave a post
@@ -93,8 +104,16 @@ Comments:
   GET /reels/{id}/comments: List a Reel's comments
   POST /reels/{id}/comments: Comment on a Reel
   GET /comments/{id}/replies: List replies to a comment
+  POST /comments/{id}/approve: Approve a held or hidden comment
+  PUT /posts/{id}/pinned-comment: Pin a comment on my post
+  DELETE /posts/{id}/pinned-comment: Unpin the comment on my post
+  PUT /reels/{id}/pinned-comment: Pin a comment on my Reel
+  DELETE /reels/{id}/pinned-comment: Unpin the comment on my Reel
+  GET /posts/{id}/comments/hidden: List hidden comments on my post
+  GET /reels/{id}/comments/hidden: List hidden comments on my Reel
   PUT /comments/{id}/like: Like a comment
   DELETE /comments/{id}/like: Remove my like from a comment
+  PATCH /comments/{id}: Edit my comment
   DELETE /comments/{id}: Delete a comment
 
 Reels:
@@ -119,10 +138,23 @@ Stories:
   POST /stories/{id}/views: Mark a story as seen
   GET /stories/{id}/viewers: List who saw my story
   POST /stories/{id}/replies: Reply to a story
+  POST /stories/{id}/reactions: React to a story
+  DELETE /stories/{id}/reactions: Remove my story reaction
+  GET /me/stories/archive: List my story archive
+  POST /stories/{id}/stickers/{stickerId}/votes: Vote in a poll or quiz sticker
   GET /stories/{id}/stickers/{stickerId}/responses: List the answers to my sticker
   POST /stories/{id}/stickers/{stickerId}/responses: Answer a sticker
   PUT /stories/{id}/stickers/{stickerId}/reminder: Remind me about a countdown
   DELETE /stories/{id}/stickers/{stickerId}/reminder: Remove my countdown reminder
+
+Highlights:
+  GET /users/{id}/highlights: List an account's highlights
+  GET /highlights/{id}: Get one highlight
+  POST /me/highlights: Create a highlight
+  PATCH /me/highlights/{id}: Edit my highlight
+  DELETE /me/highlights/{id}: Delete my highlight
+  PUT /me/highlights/{id}/stories/{storyId}: Add a story to my highlight
+  DELETE /me/highlights/{id}/stories/{storyId}: Remove a story from my highlight
 
 Dating Profile:
   GET /dating/eligibility: Check if I can use Dating

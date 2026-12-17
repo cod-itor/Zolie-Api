@@ -9,6 +9,7 @@ import com.example.zolieapi.model.enums.AccountType;
 import com.example.zolieapi.model.id.BlockId;
 import com.example.zolieapi.repository.BlockRepository;
 import com.example.zolieapi.repository.InsightRepository;
+import com.example.zolieapi.repository.RestrictionRepository;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.security.ActivityTracker;
 import com.example.zolieapi.security.Viewer;
@@ -28,6 +29,7 @@ public class ProfileServiceImpl implements ProfileService {
 
     private static final int MUTUAL_PREVIEW = 2;
 
+    private final RestrictionRepository restrictionRepository;
     private final UserRepository userRepository;
     private final BlockRepository blockRepository;
     private final FollowService followService;
@@ -91,6 +93,9 @@ public class ProfileServiceImpl implements ProfileService {
 
     private boolean isOnline(UUID viewerId, User user) {
         if (!user.isShowOnlineStatus() || !ActivityTracker.isOnline(user.getLastActiveAt())) {
+            return false;
+        }
+        if (restrictionRepository.isRestricted(user.getId(), viewerId)) {
             return false;
         }
         return userRepository.findById(viewerId).map(User::isShowOnlineStatus).orElse(false);

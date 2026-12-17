@@ -16,6 +16,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "story_stickers")
@@ -57,6 +59,13 @@ public class StorySticker {
     private float rotationDeg;
 
     private int responseCount;
+
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    private Integer correctOption;
+
+    private String linkUrl;
+
+    private UUID mentionedUserId;
 
     @CreationTimestamp
     @Column(updatable = false)

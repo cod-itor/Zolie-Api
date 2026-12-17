@@ -96,7 +96,8 @@ public class MessageMapper {
                             removed || message.getLinkUrl() == null
                                     ? null
                                     : new LinkPreviewResponse(message.getLinkUrl(), message.getLinkTitle(),
-                                            message.getLinkDescription(), message.getLinkImageUrl()));
+                                            message.getLinkDescription(), message.getLinkImageUrl()),
+                            removed ? null : message.getStoryReaction());
                 })
                 .toList();
     }

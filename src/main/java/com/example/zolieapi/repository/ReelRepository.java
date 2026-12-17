@@ -137,4 +137,19 @@ public interface ReelRepository extends JpaRepository<Reel, UUID> {
 
     @Query("select r.shareCount from Reel r where r.id = :id")
     int findShareCount(UUID id);
+
+    @Query(value = "select pinned_comment_id from reels where id = :reelId", nativeQuery = true)
+    Optional<UUID> findPinnedCommentId(UUID reelId);
+
+    @Modifying
+    @Query(value = "update reels set pinned_comment_id = :commentId where id = :reelId", nativeQuery = true)
+    void setPinnedComment(UUID reelId, UUID commentId);
+
+    @Modifying
+    @Query(value = "update reels set pinned_comment_id = null where pinned_comment_id = :commentId", nativeQuery = true)
+    void clearPinnedComment(UUID commentId);
+
+    @Modifying
+    @Query(value = "update reels set pinned_comment_id = null where id = :reelId", nativeQuery = true)
+    void unpinComment(UUID reelId);
 }

@@ -15,6 +15,7 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID> {
                 or exists (select 1 from stories where media_id = :mediaId)
                 or exists (select 1 from events where cover_media_id = :mediaId)
                 or exists (select 1 from sounds where audio_media_id = :mediaId)
+                or exists (select 1 from highlights where cover_media_id = :mediaId)
             """, nativeQuery = true)
     boolean isAttached(UUID mediaId);
 
@@ -34,6 +35,7 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID> {
               and not exists (select 1 from messages x where x.media_id = m.id)
               and not exists (select 1 from events x where x.cover_media_id = m.id)
               and not exists (select 1 from sounds x where x.audio_media_id = m.id)
+              and not exists (select 1 from highlights x where x.cover_media_id = m.id)
             """, nativeQuery = true)
     int deleteUnusedUploads();
 

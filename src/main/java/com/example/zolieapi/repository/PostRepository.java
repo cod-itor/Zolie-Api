@@ -19,7 +19,8 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     String NOT_HIDDEN = " and not exists (select 1 from hidden_posts h where h.user_id = :viewer and h.post_id = p.id) ";
 
-    @Query(value = "select p.*" + VISIBLE + NOT_HIDDEN + PAGE, nativeQuery = true)
+    @Query(value = "select p.*" + VISIBLE + NOT_HIDDEN + " and " + VisibilitySql.POSTS_NOT_MUTED + PAGE,
+            nativeQuery = true)
     List<Post> findFeed(UUID viewer, Instant time, UUID id, int limit);
 
     @Query(value = "select p.*" + VISIBLE + " and p.author_id = :author " + PAGE, nativeQuery = true)
@@ -134,6 +135,45 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
 
     @Query("select p.shareCount from Post p where p.id = :id")
     int findShareCount(UUID id);
+
+    @Query(value = """
+            select l.user_id as userId, l.reaction as reaction from post_likes l join users a on a.id = l.user_id
+            where l.post_id = :postId and (cast(:reaction as text) is null or l.reaction = :reaction) and
+            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + """
+              and a.id < :after order by a.id desc limit :limit
+            """, nativeQuery = true)
+    List<ReactorRow> findReactors(UUID postId, UUID viewer, String reaction, UUID after, int limit);
+
+    @Query(value = """
+            select l.post_id as contentId, l.reaction as reaction, count(*) as total
+            from post_likes l join users a on a.id = l.user_id
+            where l.post_id = :postId and
+            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + """
+            group by l.post_id, l.reaction order by count(*) desc, l.reaction
+            """, nativeQuery = true)
+    List<ReactionCountRow> countVisibleReactions(UUID postId, UUID viewer);
+
+    @Query(value = "select pinned_comment_id from posts where id = :postId", nativeQuery = true)
+    Optional<UUID> findPinnedCommentId(UUID postId);
+
+    @Modifying
+    @Query(value = "update posts set pinned_comment_id = :commentId where id = :postId", nativeQuery = true)
+    void setPinnedComment(UUID postId, UUID commentId);
+
+    @Modifying
+    @Query(value = "update posts set pinned_comment_id = null where pinned_comment_id = :commentId", nativeQuery = true)
+    void clearPinnedComment(UUID commentId);
+
+    @Modifying
+    @Query(value = "update posts set pinned_comment_id = null where id = :postId", nativeQuery = true)
+    void unpinComment(UUID postId);
+
+    interface ReactorRow {
+
+        UUID getUserId();
+
+        String getReaction();
+    }
 
     interface ReactionRow {
 

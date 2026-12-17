@@ -11,6 +11,9 @@ import com.example.zolieapi.dto.request.UpdatePostRequest;
 import com.example.zolieapi.dto.response.LikeResponse;
 import com.example.zolieapi.dto.response.PollResponse;
 import com.example.zolieapi.dto.response.PostResponse;
+import com.example.zolieapi.dto.response.ReactionCountResponse;
+import com.example.zolieapi.dto.response.ReactionsResponse;
+import com.example.zolieapi.dto.response.ReactorResponse;
 import com.example.zolieapi.dto.response.SaveResponse;
 import com.example.zolieapi.dto.response.ShareResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
@@ -34,6 +37,7 @@ import com.example.zolieapi.repository.PollOptionRepository.VoteRow;
 import com.example.zolieapi.repository.PostMediaRepository;
 import com.example.zolieapi.repository.PostRepository;
 import com.example.zolieapi.repository.PostRepository.ReactionRow;
+import com.example.zolieapi.repository.PostRepository.ReactorRow;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.HashtagService;
@@ -51,6 +55,7 @@ import com.example.zolieapi.service.event.PostFeedEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -120,6 +125,7 @@ public class PostServiceImpl implements PostService {
                 .commentsEnabled(!Boolean.FALSE.equals(request.commentsEnabled()))
                 .build());
         attachMedia(post.getId(), mediaIds);
+        mediaService.setAltTexts(userId, request.altTexts(), mediaIds);
         if (type == PostType.POLL) {
             savePollOptions(post.getId(), request.poll().options());
         }
@@ -169,6 +175,11 @@ public class PostServiceImpl implements PostService {
         }
         if (request.caption() != null || request.taggedUserIds() != null) {
             mentionService.replaceForPost(userId, postId, post.getText(), request.taggedUserIds());
+        }
+        if (request.altTexts() != null) {
+            mediaService.setAltTexts(userId, request.altTexts(), postMediaRepository.findByPostIds(Set.of(postId)).stream()
+                    .map(PostMedia::getMediaId)
+                    .toList());
         }
         return postMapper.toResponse(userId, postRepository.saveAndFlush(post));
     }
@@ -254,6 +265,24 @@ public class PostServiceImpl implements PostService {
         int size = CursorPage.limit(limit);
         return CursorPage.of(userRepository.findPostLikers(postId, viewerId, Cursor.decode(cursor).id(), size + 1),
                 size, user -> Cursor.ofId(user.getId()), userMapper::toSummaries);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReactionsResponse listReactions(UUID viewerId, UUID postId, String reaction, String cursor, Integer limit) {
+        Post post = requireVisible(viewerId, postId);
+        if (post.isHideLikeCount() && !post.getAuthorId().equals(viewerId)) {
+            throw ApiException.forbidden();
+        }
+        String filter = reaction == null || reaction.isBlank() ? null : Reactions.parse(reaction);
+        int size = CursorPage.limit(limit);
+        CursorPage<ReactorResponse> page = CursorPage.of(
+                postRepository.findReactors(postId, viewerId, filter, Cursor.decode(cursor).id(), size + 1), size,
+                row -> Cursor.ofId(row.getUserId()), this::toReactors);
+        List<ReactionCountResponse> counts = postRepository.countVisibleReactions(postId, viewerId).stream()
+                .map(row -> new ReactionCountResponse(row.getReaction(), row.getTotal()))
+                .toList();
+        return new ReactionsResponse(page.items(), page.nextCursor(), counts);
     }
 
     @Override
@@ -441,6 +470,14 @@ public class PostServiceImpl implements PostService {
                     .text(Texts.clean(options.get(position)))
                     .build());
         }
+    }
+
+    private List<ReactorResponse> toReactors(List<ReactorRow> rows) {
+        Map<UUID, UserSummaryResponse> users = userMapper.summariesById(rows.stream().map(ReactorRow::getUserId).toList());
+        return rows.stream()
+                .filter(row -> users.containsKey(row.getUserId()))
+                .map(row -> new ReactorResponse(users.get(row.getUserId()), row.getReaction()))
+                .toList();
     }
 
     private Post requireVisible(UUID viewerId, UUID postId) {

@@ -51,4 +51,8 @@ public class Comment {
     private Instant updatedAt;
 
     private Instant deletedAt;
+
+    private Instant editedAt;
+
+    private String hiddenReason;
 }

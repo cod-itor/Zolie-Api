@@ -2,10 +2,16 @@ package com.example.zolieapi.controller;
 
 import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.dto.request.MarkNotificationsReadRequest;
+import com.example.zolieapi.dto.response.GroupedNotificationResponse;
 import com.example.zolieapi.dto.response.NotificationResponse;
 import com.example.zolieapi.dto.response.UnreadCountResponse;
 import com.example.zolieapi.security.CurrentUser;
 import com.example.zolieapi.service.NotificationService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import java.util.List;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -26,9 +32,23 @@ public class NotificationController {
     private final CurrentUser currentUser;
 
     @GetMapping
-    public CursorPage<NotificationResponse> list(@RequestParam(required = false) String cursor,
-                                                 @RequestParam(required = false) Integer limit) {
+    @Operation(description = "With grouped=true, likes, reactions and comments on the same post, Reel or comment "
+            + "within 24 hours come as one item with actors (first 3) and actorCount.")
+    @ApiResponse(responseCode = "200", content = @Content(schema = @Schema(oneOf = {
+            NotificationPage.class, GroupedNotificationPage.class})))
+    public CursorPage<?> list(@RequestParam(required = false) String cursor,
+                              @RequestParam(required = false) Integer limit,
+                              @RequestParam(required = false) Boolean grouped) {
+        if (Boolean.TRUE.equals(grouped)) {
+            return notificationService.listGrouped(currentUser.id(), cursor, limit);
+        }
         return notificationService.list(currentUser.id(), cursor, limit);
+    }
+
+    record NotificationPage(List<NotificationResponse> items, String nextCursor) {
+    }
+
+    record GroupedNotificationPage(List<GroupedNotificationResponse> items, String nextCursor) {
     }
 
     @GetMapping("/unread-count")

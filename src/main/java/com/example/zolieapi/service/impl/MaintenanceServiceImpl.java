@@ -71,11 +71,11 @@ public class MaintenanceServiceImpl implements MaintenanceService {
         if (!mediaAssetRepository.tryLockJob("expire-stories")) {
             return;
         }
-        List<Story> expired = storyRepository.findExpired(BATCH_SIZE);
-        if (!expired.isEmpty()) {
-            storyRepository.deleteAllInBatch(expired);
-            mediaService.deleteAll(expired.stream().map(Story::getMediaId).toList());
-            log.info("Expired {} stories", expired.size());
+        List<Story> closed = storyRepository.findExpiredOfClosedAccounts(BATCH_SIZE);
+        if (!closed.isEmpty()) {
+            storyRepository.deleteAllInBatch(closed);
+            mediaService.deleteAll(closed.stream().map(Story::getMediaId).toList());
+            log.info("Removed {} archived stories of closed accounts", closed.size());
         }
         userNoteRepository.deleteExpired(Instant.now());
     }

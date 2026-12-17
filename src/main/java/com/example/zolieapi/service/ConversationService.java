@@ -41,6 +41,10 @@ public interface ConversationService {
 
     Message deliverDirect(UUID senderId, UUID recipientId, MessageType type, String text, UUID storyId);
 
+    Message deliverStoryReaction(UUID senderId, UUID recipientId, UUID storyId, String reaction);
+
+    void withdraw(UUID senderId, UUID messageId);
+
     UUID openDating(UUID matchId, UUID firstUserId, UUID secondUserId);
 
     void addIntro(UUID conversationId, UUID senderId, String text);

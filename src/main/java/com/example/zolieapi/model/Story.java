@@ -51,4 +51,6 @@ public class Story {
     private String textBackground;
 
     private UUID sharedPostId;
+
+    private UUID sharedReelId;
 }

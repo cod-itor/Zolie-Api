@@ -37,7 +37,8 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
                   where (b.blocker_id = c.user_a_id and b.blocked_id = c.user_b_id)
                      or (b.blocker_id = c.user_b_id and b.blocked_id = c.user_a_id))
               and ((:folder = 'inbox' and c.type in ('regular', 'group') and cp.state = 'inbox')
-                or (:folder = 'requests' and cp.state = 'request')
+                or (:folder = 'requests' and cp.state = 'request' and not cp.hidden_request)
+                or (:folder = 'hidden_requests' and cp.state = 'request' and cp.hidden_request)
                 or (:folder = 'dating' and c.type = 'dating')
                 or (:folder = 'unread' and cp.state = 'inbox' and exists (select 1 from messages um
                     where um.conversation_id = c.id and um.deleted_at is null and um.sender_id <> :userId

@@ -6,6 +6,7 @@ public record StickerAnswerResponse(
         UserSummaryResponse user,
         String text,
         Integer value,
-        Instant createdAt
+        Instant createdAt,
+        Integer option
 ) {
 }

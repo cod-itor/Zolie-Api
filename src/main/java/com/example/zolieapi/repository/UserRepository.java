@@ -162,6 +162,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @Modifying
     @Query(value = """
+            update story_sticker_options o set vote_count = o.vote_count - 1
+            from story_sticker_responses r
+            where r.responder_id = :userId and r.sticker_id = o.sticker_id and r.option_index = o.position
+            """, nativeQuery = true)
+    void releaseStickerOptionVotes(UUID userId);
+
+    @Modifying
+    @Query(value = """
             update conversation_participants set role = 'owner'
             where (conversation_id, user_id) in (
                 select distinct on (p.conversation_id) p.conversation_id, p.user_id
@@ -197,7 +205,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             update posts p set comment_count = p.comment_count - gone.total
             from (select c.post_id, count(*) as total from comments c
                   left join comments parent on parent.id = c.parent_id
-                  where c.post_id is not null and c.deleted_at is null
+                  where c.post_id is not null and c.deleted_at is null and c.hidden_reason is null
                     and (c.author_id = :userId or parent.author_id = :userId)
                   group by c.post_id) gone
             where p.id = gone.post_id
@@ -209,7 +217,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             update reels r set comment_count = r.comment_count - gone.total
             from (select c.reel_id, count(*) as total from comments c
                   left join comments parent on parent.id = c.parent_id
-                  where c.reel_id is not null and c.deleted_at is null
+                  where c.reel_id is not null and c.deleted_at is null and c.hidden_reason is null
                     and (c.author_id = :userId or parent.author_id = :userId)
                   group by c.reel_id) gone
             where r.id = gone.reel_id
@@ -252,6 +260,12 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             where b.blocker_id = :userId
             """ + PAGE, nativeQuery = true)
     List<User> findBlockedBy(UUID userId, UUID after, int limit);
+
+    @Query(value = """
+            select a.* from restrictions r join users a on a.id = r.restricted_id
+            where r.restricter_id = :userId and
+            """ + VisibilitySql.AUTHOR_ACTIVE + PAGE, nativeQuery = true)
+    List<User> findRestrictedBy(UUID userId, UUID after, int limit);
 
     @Query(value = """
             select a.* from close_friends c join users a on a.id = c.friend_id

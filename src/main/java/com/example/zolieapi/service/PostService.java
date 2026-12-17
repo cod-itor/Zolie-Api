@@ -6,6 +6,7 @@ import com.example.zolieapi.dto.request.UpdatePostRequest;
 import com.example.zolieapi.dto.response.LikeResponse;
 import com.example.zolieapi.dto.response.PollResponse;
 import com.example.zolieapi.dto.response.PostResponse;
+import com.example.zolieapi.dto.response.ReactionsResponse;
 import com.example.zolieapi.dto.response.SaveResponse;
 import com.example.zolieapi.dto.response.ShareResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
@@ -45,6 +46,8 @@ public interface PostService {
     void unhide(UUID userId, UUID postId);
 
     List<PostResponse> listPinned(UUID viewerId, UUID authorId);
+
+    ReactionsResponse listReactions(UUID viewerId, UUID postId, String reaction, String cursor, Integer limit);
 
     PollResponse vote(UUID userId, UUID postId, UUID optionId);
 }

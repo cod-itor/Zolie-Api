@@ -48,6 +48,8 @@ public class Message {
 
     private UUID clientMessageId;
 
+    private String storyReaction;
+
     @CreationTimestamp
     @Column(updatable = false)
     private Instant createdAt;

@@ -4,6 +4,7 @@ import com.example.zolieapi.model.Comment;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,29 +12,72 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface CommentRepository extends JpaRepository<Comment, UUID> {
 
+    String SEEN_BY_VIEWER = """
+             (c.hidden_reason is null or c.author_id = :viewer
+                or (c.hidden_reason = 'restricted' and cast(:owner as uuid) = cast(:viewer as uuid))) \
+            """;
+
     String VISIBLE = " from comments c join users a on a.id = c.author_id where c.deleted_at is null and "
-            + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED;
+            + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + " and " + SEEN_BY_VIEWER;
 
     String NEWEST_FIRST = " and (c.created_at, c.id) < (:time, :id) order by c.created_at desc, c.id desc limit :limit ";
 
     String OLDEST_FIRST = " and (c.created_at, c.id) > (:time, :id) order by c.created_at, c.id limit :limit ";
 
-    @Query(value = "select c.*" + VISIBLE + " and c.post_id = :postId and c.parent_id is null " + NEWEST_FIRST,
-            nativeQuery = true)
-    List<Comment> findForPost(UUID postId, UUID viewer, Instant time, UUID id, int limit);
+    String TOP_FIRST = """
+             and c.created_at <= :asOf
+            order by (c.like_count + (select count(*) from comments r
+                        where r.parent_id = c.id and r.deleted_at is null and r.hidden_reason is null))
+                     / power(greatest(extract(epoch from (cast(:asOf as timestamptz) - c.created_at)) / 3600, 0) + 2, 1.2)
+                     desc, c.created_at desc, c.id desc
+            offset :offset limit :limit
+            """;
 
-    @Query(value = "select c.*" + VISIBLE + " and c.reel_id = :reelId and c.parent_id is null " + NEWEST_FIRST,
-            nativeQuery = true)
-    List<Comment> findForReel(UUID reelId, UUID viewer, Instant time, UUID id, int limit);
+    @Query(value = "select c.*" + VISIBLE + " and c.post_id = :postId and c.parent_id is null and c.id <> :pinned "
+            + NEWEST_FIRST, nativeQuery = true)
+    List<Comment> findForPost(UUID postId, UUID viewer, UUID owner, UUID pinned, Instant time, UUID id, int limit);
+
+    @Query(value = "select c.*" + VISIBLE + " and c.reel_id = :reelId and c.parent_id is null and c.id <> :pinned "
+            + NEWEST_FIRST, nativeQuery = true)
+    List<Comment> findForReel(UUID reelId, UUID viewer, UUID owner, UUID pinned, Instant time, UUID id, int limit);
+
+    @Query(value = "select c.*" + VISIBLE + " and c.post_id = :postId and c.parent_id is null and c.id <> :pinned "
+            + TOP_FIRST, nativeQuery = true)
+    List<Comment> findTopForPost(UUID postId, UUID viewer, UUID owner, UUID pinned, Instant asOf, int offset, int limit);
+
+    @Query(value = "select c.*" + VISIBLE + " and c.reel_id = :reelId and c.parent_id is null and c.id <> :pinned "
+            + TOP_FIRST, nativeQuery = true)
+    List<Comment> findTopForReel(UUID reelId, UUID viewer, UUID owner, UUID pinned, Instant asOf, int offset, int limit);
 
     @Query(value = "select c.*" + VISIBLE + " and c.parent_id = :parentId " + OLDEST_FIRST, nativeQuery = true)
-    List<Comment> findReplies(UUID parentId, UUID viewer, Instant time, UUID id, int limit);
+    List<Comment> findReplies(UUID parentId, UUID viewer, UUID owner, Instant time, UUID id, int limit);
+
+    @Query(value = "select c.*" + VISIBLE + " and c.id = :commentId", nativeQuery = true)
+    Optional<Comment> findSeenBy(UUID commentId, UUID viewer, UUID owner);
 
     @Query(value = """
-            select parent_id as parentId, count(*) as total from comments
-            where parent_id in (:parentIds) and deleted_at is null group by parent_id
+            select c.* from comments c join users a on a.id = c.author_id
+            where c.deleted_at is null and c.post_id = :postId and c.hidden_reason = 'hidden_words' and
+            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + NEWEST_FIRST, nativeQuery = true)
+    List<Comment> findHiddenForPost(UUID postId, UUID viewer, Instant time, UUID id, int limit);
+
+    @Query(value = """
+            select c.* from comments c join users a on a.id = c.author_id
+            where c.deleted_at is null and c.reel_id = :reelId and c.hidden_reason = 'hidden_words' and
+            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + NEWEST_FIRST, nativeQuery = true)
+    List<Comment> findHiddenForReel(UUID reelId, UUID viewer, Instant time, UUID id, int limit);
+
+    @Query(value = """
+            select c.parent_id as parentId, count(*) as total from comments c
+            where c.parent_id in (:parentIds) and c.deleted_at is null and
+            """ + SEEN_BY_VIEWER + " group by c.parent_id", nativeQuery = true)
+    List<ReplyCountRow> countReplies(Collection<UUID> parentIds, UUID viewer, UUID owner);
+
+    @Query(value = """
+            select count(*) from comments
+            where deleted_at is null and hidden_reason is null and (id = :commentId or parent_id = :commentId)
             """, nativeQuery = true)
-    List<ReplyCountRow> countReplies(Collection<UUID> parentIds);
+    int countVisibleInThread(UUID commentId);
 
     @Modifying
     @Query(value = """

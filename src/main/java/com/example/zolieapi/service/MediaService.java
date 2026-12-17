@@ -27,4 +27,6 @@ public interface MediaService {
     Map<UUID, MediaItemResponse> items(Collection<UUID> mediaIds);
 
     void deleteAll(Collection<UUID> mediaIds);
+
+    void setAltTexts(UUID ownerId, Map<UUID, String> altTexts, Collection<UUID> allowedMediaIds);
 }

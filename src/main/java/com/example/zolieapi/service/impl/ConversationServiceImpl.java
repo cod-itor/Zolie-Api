@@ -39,10 +39,12 @@ import com.example.zolieapi.repository.MessageRepository;
 import com.example.zolieapi.repository.MessageRepository.UnreadRow;
 import com.example.zolieapi.repository.PostRepository;
 import com.example.zolieapi.repository.ReelRepository;
+import com.example.zolieapi.repository.RestrictionRepository;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.security.ActivityTracker;
 import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.ConversationService;
+import com.example.zolieapi.service.HiddenWordsService;
 import com.example.zolieapi.service.LinkPreviewService;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.VisibilityService;
@@ -76,7 +78,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ConversationServiceImpl implements ConversationService {
 
-    private static final Set<String> FOLDERS = Set.of("inbox", "unread", "requests", "dating");
+    private static final Set<String> FOLDERS = Set.of("inbox", "unread", "requests", "hidden_requests", "dating");
     private static final int MAX_QUERY = 50;
     private static final int MAX_TEXT = 2000;
     private static final int DEFAULT_MESSAGE_PAGE = 30;
@@ -107,6 +109,8 @@ public class ConversationServiceImpl implements ConversationService {
     private final UserMapper userMapper;
     private final EntityManager entityManager;
     private final LinkPreviewService linkPreviewService;
+    private final RestrictionRepository restrictionRepository;
+    private final HiddenWordsService hiddenWordsService;
 
     @Override
     @Transactional(readOnly = true)
@@ -114,7 +118,7 @@ public class ConversationServiceImpl implements ConversationService {
                                                  Integer limit) {
         String normalized = folder == null ? "inbox" : folder.toLowerCase();
         if (!FOLDERS.contains(normalized)) {
-            throw ApiException.invalid("folder must be one of: inbox, unread, requests, dating");
+            throw ApiException.invalid("folder must be one of: inbox, unread, requests, hidden_requests, dating");
         }
         int size = CursorPage.limit(limit);
         Cursor from = Cursor.decode(cursor);
@@ -219,7 +223,7 @@ public class ConversationServiceImpl implements ConversationService {
         }
         if (userRepository.findById(userId).map(User::isReadReceipts).orElse(true)) {
             eventPublisher.publishEvent(new ConversationReadEvent(conversationId, userId,
-                    recipientIds(conversationId, userId), participant.getLastReadAt()));
+                    withoutRestricted(userId, recipientIds(conversationId, userId)), participant.getLastReadAt()));
         }
         return new ReadReceiptResponse(conversationId, userId, participant.getLastReadAt(), "read");
     }
@@ -228,6 +232,7 @@ public class ConversationServiceImpl implements ConversationService {
     @Transactional
     public void accept(UUID userId, UUID conversationId) {
         requireParticipant(userId, conversationId).setState(ParticipantState.INBOX);
+        participantRepository.clearHiddenRequest(conversationId, userId);
     }
 
     @Override
@@ -295,6 +300,29 @@ public class ConversationServiceImpl implements ConversationService {
                 .replyToStoryId(storyId)
                 .build();
         return store(draft, conversation);
+    }
+
+    @Override
+    @Transactional
+    public Message deliverStoryReaction(UUID senderId, UUID recipientId, UUID storyId, String reaction) {
+        Conversation conversation = findOrCreateRegular(senderId, recipientId);
+        return store(Message.builder()
+                .conversationId(conversation.getId())
+                .senderId(senderId)
+                .type(MessageType.STORY_REPLY)
+                .text(reaction)
+                .replyToStoryId(storyId)
+                .storyReaction(reaction)
+                .build(), conversation);
+    }
+
+    @Override
+    @Transactional
+    public void withdraw(UUID senderId, UUID messageId) {
+        messageRepository.findById(messageId)
+                .filter(message -> message.getSenderId().equals(senderId))
+                .filter(message -> message.getDeletedAt() == null && message.getUnsentAt() == null)
+                .ifPresent(message -> markUnsent(senderId, message));
     }
 
     @Override
@@ -488,7 +516,7 @@ public class ConversationServiceImpl implements ConversationService {
         me.setDeliveredAt(upTo);
         if (userRepository.findById(userId).map(User::isReadReceipts).orElse(true)) {
             eventPublisher.publishEvent(new MessageDeliveredEvent(conversationId, userId,
-                    recipientIds(conversationId, userId), upTo));
+                    withoutRestricted(userId, recipientIds(conversationId, userId)), upTo));
         }
     }
 
@@ -500,12 +528,17 @@ public class ConversationServiceImpl implements ConversationService {
         if (message.getCreatedAt().isBefore(Instant.now().minus(UNSEND_WINDOW))) {
             throw ApiException.rule("A message can be removed for everyone within 1 hour after it was sent.");
         }
+        markUnsent(userId, message);
+    }
+
+    private void markUnsent(UUID userId, Message message) {
         message.setUnsentAt(Instant.now());
         message.setText(null);
         message.setMediaId(null);
         message.setSharedPostId(null);
         message.setSharedReelId(null);
         message.setReplyToStoryId(null);
+        message.setStoryReaction(null);
         message.setLinkUrl(null);
         message.setLinkTitle(null);
         message.setLinkDescription(null);
@@ -513,7 +546,8 @@ public class ConversationServiceImpl implements ConversationService {
         messageRepository.saveAndFlush(message);
         List<UUID> audience = new ArrayList<>(viewersOf(message));
         audience.add(userId);
-        eventPublisher.publishEvent(new MessageRemovedEvent(message.getConversationId(), messageId, audience, true));
+        eventPublisher.publishEvent(new MessageRemovedEvent(message.getConversationId(), message.getId(), audience,
+                true));
     }
 
     private Message requireOwnMessage(UUID userId, UUID messageId) {
@@ -692,6 +726,7 @@ public class ConversationServiceImpl implements ConversationService {
                     eventPublisher.publishEvent(new LinkPreviewRequestedEvent(message.getId(), url)));
         }
         conversationRepository.touch(conversation.getId(), message.getCreatedAt());
+        hideRequestWithHiddenWords(conversation, message);
         if (entityManager.contains(conversation)) {
             entityManager.refresh(conversation);
         }
@@ -707,6 +742,27 @@ public class ConversationServiceImpl implements ConversationService {
                         .collect(Collectors.toSet()),
                 conversation.getTitle()));
         return message;
+    }
+
+    private void hideRequestWithHiddenWords(Conversation conversation, Message message) {
+        if (conversation.getType() != ConversationType.REGULAR || message.getText() == null) {
+            return;
+        }
+        UUID recipientId = Pairs.other(conversation.getUserAId(), conversation.getUserBId(), message.getSenderId());
+        boolean pending = participantRepository.findById(new ParticipantId(conversation.getId(), recipientId))
+                .map(recipient -> recipient.getState() == ParticipantState.REQUEST)
+                .orElse(false);
+        if (pending && hiddenWordsService.isHiddenFor(recipientId, message.getText())) {
+            participantRepository.markHiddenRequest(conversation.getId(), recipientId);
+        }
+    }
+
+    private List<UUID> withoutRestricted(UUID readerId, List<UUID> recipientIds) {
+        if (recipientIds.isEmpty()) {
+            return recipientIds;
+        }
+        Set<UUID> restricted = new HashSet<>(restrictionRepository.findRestrictedAmong(readerId, recipientIds));
+        return recipientIds.stream().filter(recipientId -> !restricted.contains(recipientId)).toList();
     }
 
     private List<UUID> recipientIds(UUID conversationId, UUID senderId) {
@@ -728,7 +784,8 @@ public class ConversationServiceImpl implements ConversationService {
                 .userAId(userA)
                 .userBId(userB)
                 .build());
-        boolean recipientFollowsSender = visibilityService.isAcceptedFollower(otherUserId, userId);
+        boolean recipientFollowsSender = visibilityService.isAcceptedFollower(otherUserId, userId)
+                && !restrictionRepository.isRestricted(otherUserId, userId);
         saveParticipant(conversation.getId(), userId, ParticipantState.INBOX);
         saveParticipant(conversation.getId(), otherUserId,
                 recipientFollowsSender ? ParticipantState.INBOX : ParticipantState.REQUEST);
@@ -775,9 +832,14 @@ public class ConversationServiceImpl implements ConversationService {
         List<ConversationParticipant> allParticipants = participantRepository.findAllInConversations(ids);
         Set<UUID> memberIds = new HashSet<>(otherIds);
         allParticipants.forEach(participant -> memberIds.add(participant.getId().getUserId()));
+        memberIds.remove(userId);
+        Set<UUID> restrictedMe = memberIds.isEmpty()
+                ? Set.of()
+                : new HashSet<>(restrictionRepository.findRestrictersAmong(userId, memberIds));
         Map<UUID, User> members = userRepository.findAllById(memberIds).stream()
                 .collect(Collectors.toMap(User::getId, Function.identity()));
         Map<UUID, Instant> lastActive = otherIds.stream()
+                .filter(otherId -> !restrictedMe.contains(otherId))
                 .map(members::get)
                 .filter(Objects::nonNull)
                 .filter(other -> viewerShowsStatus && other.isShowOnlineStatus() && other.getLastActiveAt() != null)
@@ -788,6 +850,7 @@ public class ConversationServiceImpl implements ConversationService {
                 .collect(Collectors.toSet());
         Map<UUID, List<ReadStateResponse>> readStates = allParticipants.stream()
                 .filter(participant -> !participant.getId().getUserId().equals(userId))
+                .filter(participant -> !restrictedMe.contains(participant.getId().getUserId()))
                 .filter(participant -> Optional.ofNullable(members.get(participant.getId().getUserId()))
                         .map(User::isReadReceipts).orElse(false))
                 .collect(Collectors.groupingBy(participant -> participant.getId().getConversationId(),

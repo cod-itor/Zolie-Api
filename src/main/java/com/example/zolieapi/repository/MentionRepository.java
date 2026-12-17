@@ -8,4 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface MentionRepository extends JpaRepository<Mention, UUID> {
 
     List<Mention> findByPostId(UUID postId);
+
+    List<Mention> findByCommentId(UUID commentId);
 }

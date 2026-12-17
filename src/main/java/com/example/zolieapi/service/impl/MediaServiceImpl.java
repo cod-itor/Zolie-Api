@@ -1,6 +1,7 @@
 package com.example.zolieapi.service.impl;
 
 import com.example.zolieapi.common.Enums;
+import com.example.zolieapi.common.Texts;
 import com.example.zolieapi.dto.request.UploadUrlRequest;
 import com.example.zolieapi.dto.response.MediaItemResponse;
 import com.example.zolieapi.dto.response.MediaResponse;
@@ -39,6 +40,7 @@ public class MediaServiceImpl implements MediaService {
     private static final long MAX_AUDIO_BYTES = 20L * 1024 * 1024;
     private static final long MAX_VIDEO_BYTES = 100L * 1024 * 1024;
     private static final int MAX_REEL_SOURCE_MS = 600_000;
+    private static final int MAX_ALT_TEXT = 300;
 
     private static final Map<MediaKind, Map<String, String>> EXTENSIONS = Map.of(
             MediaKind.IMAGE, Map.of("image/jpeg", "jpg", "image/png", "png", "image/webp", "webp"),
@@ -166,7 +168,7 @@ public class MediaServiceImpl implements MediaService {
         for (MediaAsset asset : mediaAssetRepository.findAllById(ids)) {
             String url = asset.getStatus() == MediaStatus.READY ? storageService.downloadUrl(asset.getObjectKey()) : null;
             items.put(asset.getId(), new MediaItemResponse(asset.getId(), Enums.value(asset.getKind()), url,
-                    asset.getWidth(), asset.getHeight(), asset.getDurationMs()));
+                    asset.getWidth(), asset.getHeight(), asset.getDurationMs(), asset.getAltText()));
         }
         return items;
     }
@@ -177,6 +179,23 @@ public class MediaServiceImpl implements MediaService {
         List<UUID> ids = mediaIds.stream().filter(Objects::nonNull).toList();
         if (!ids.isEmpty()) {
             mediaAssetRepository.deleteAllByIdInBatch(ids);
+        }
+    }
+
+    @Override
+    @Transactional
+    public void setAltTexts(UUID ownerId, Map<UUID, String> altTexts, Collection<UUID> allowedMediaIds) {
+        if (altTexts == null || altTexts.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<UUID, String> entry : altTexts.entrySet()) {
+            if (!allowedMediaIds.contains(entry.getKey())) {
+                throw ApiException.rule("altTexts can only describe this post's media.");
+            }
+            MediaAsset asset = mediaAssetRepository.findById(entry.getKey())
+                    .filter(found -> found.getOwnerId().equals(ownerId))
+                    .orElseThrow(() -> ApiException.rule("Media " + entry.getKey() + " was not found."));
+            asset.setAltText(Texts.clean(entry.getValue(), MAX_ALT_TEXT, "altText"));
         }
     }
 

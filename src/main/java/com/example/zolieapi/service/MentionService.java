@@ -9,4 +9,6 @@ public interface MentionService {
     void mention(UUID authorId, String text, Collection<UUID> taggedUserIds, NotificationTarget source, UUID sourceId);
 
     void replaceForPost(UUID authorId, UUID postId, String text, Collection<UUID> taggedUserIds);
+
+    void replaceForComment(UUID authorId, UUID commentId, String text);
 }

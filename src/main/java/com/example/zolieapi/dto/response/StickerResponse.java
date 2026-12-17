@@ -1,6 +1,7 @@
 package com.example.zolieapi.dto.response;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 public record StickerResponse(
@@ -15,6 +16,12 @@ public record StickerResponse(
         float rotation,
         boolean answered,
         boolean reminderSet,
-        Integer responseCount
+        Integer responseCount,
+        List<StickerOptionResponse> options,
+        Integer myOption,
+        Integer correctOption,
+        Boolean isCorrect,
+        String url,
+        UserSummaryResponse mentionedUser
 ) {
 }

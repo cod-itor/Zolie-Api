@@ -3,6 +3,7 @@ package com.example.zolieapi.service.impl;
 import com.example.zolieapi.common.Cursor;
 import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.common.Enums;
+import com.example.zolieapi.dto.response.GroupedNotificationResponse;
 import com.example.zolieapi.dto.response.NotificationResponse;
 import com.example.zolieapi.dto.response.UnreadCountResponse;
 import com.example.zolieapi.exception.ApiException;
@@ -14,10 +15,15 @@ import com.example.zolieapi.model.enums.NotificationType;
 import com.example.zolieapi.repository.BlockRepository;
 import com.example.zolieapi.repository.NotificationPreferenceRepository;
 import com.example.zolieapi.repository.NotificationRepository;
+import com.example.zolieapi.repository.NotificationRepository.GroupRow;
 import com.example.zolieapi.service.NotificationService;
 import com.example.zolieapi.service.event.NotificationCreatedEvent;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -65,6 +71,20 @@ public class NotificationServiceImpl implements NotificationService {
         return CursorPage.of(notificationRepository.findPage(userId, from.time(), from.id(), size + 1), size,
                 notification -> new Cursor(notification.getCreatedAt(), notification.getId()),
                 notificationMapper::toResponses);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CursorPage<GroupedNotificationResponse> listGrouped(UUID userId, String cursor, Integer limit) {
+        int size = CursorPage.limit(limit);
+        Cursor from = Cursor.decode(cursor);
+        List<GroupRow> rows = notificationRepository.findGroupedPage(userId, from.time(), from.id(), size + 1);
+        Map<UUID, Notification> latest = notificationRepository.findAllById(rows.stream().map(GroupRow::getLatestId).toList())
+                .stream().collect(Collectors.toMap(Notification::getId, Function.identity()));
+        return CursorPage.of(rows, size, row -> {
+            Notification notification = latest.get(row.getLatestId());
+            return new Cursor(notification.getCreatedAt(), notification.getId());
+        }, page -> notificationMapper.toGroupedResponses(page, latest));
     }
 
     @Override

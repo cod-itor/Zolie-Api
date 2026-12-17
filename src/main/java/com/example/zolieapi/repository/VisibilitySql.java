@@ -33,7 +33,21 @@ public class VisibilitySql {
             + " or (r.visibility = 'followers' and " + FOLLOWS_AUTHOR + ")"
             + " or (r.visibility = 'close_friends' and " + IS_CLOSE_FRIEND + ")) ";
 
-    public static final String CAN_SEE_STORY = " s.expires_at > now() and " + CAN_SEE_AUTHOR + """
+    public static final String CAN_SEE_STORY_CONTENT = CAN_SEE_AUTHOR + """
              and (s.audience = 'everyone' or a.id = :viewer or \
             """ + IS_CLOSE_FRIEND + ") ";
+
+    public static final String CAN_SEE_STORY = " s.expires_at > now() and " + CAN_SEE_STORY_CONTENT;
+
+    public static final String POSTS_NOT_MUTED = """
+             not exists (select 1 from mutes mu where mu.muter_id = :viewer and mu.muted_id = a.id and mu.mute_posts) \
+            """;
+
+    public static final String STORIES_NOT_MUTED = """
+             not exists (select 1 from mutes mu where mu.muter_id = :viewer and mu.muted_id = a.id and mu.mute_stories) \
+            """;
+
+    public static final String NOTES_NOT_MUTED = """
+             not exists (select 1 from mutes mu where mu.muter_id = :viewer and mu.muted_id = a.id and mu.mute_notes) \
+            """;
 }

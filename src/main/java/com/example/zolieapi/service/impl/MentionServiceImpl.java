@@ -61,6 +61,21 @@ public class MentionServiceImpl implements MentionService {
                 .forEach(userId -> save(authorId, userId, NotificationTarget.POST, postId));
     }
 
+    @Override
+    @Transactional
+    public void replaceForComment(UUID authorId, UUID commentId, String text) {
+        Set<UUID> wanted = resolve(authorId, text, null, NotificationTarget.COMMENT, commentId);
+        List<Mention> existing = mentionRepository.findByCommentId(commentId);
+        Set<UUID> current = existing.stream().map(Mention::getMentionedUserId).collect(Collectors.toSet());
+
+        mentionRepository.deleteAll(existing.stream()
+                .filter(mention -> !wanted.contains(mention.getMentionedUserId()))
+                .toList());
+        wanted.stream()
+                .filter(userId -> !current.contains(userId))
+                .forEach(userId -> save(authorId, userId, NotificationTarget.COMMENT, commentId));
+    }
+
     private Set<UUID> resolve(UUID authorId, String text, Collection<UUID> taggedUserIds, NotificationTarget source,
                               UUID sourceId) {
         Set<String> usernames = new LinkedHashSet<>();

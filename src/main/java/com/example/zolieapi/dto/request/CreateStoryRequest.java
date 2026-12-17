@@ -14,6 +14,7 @@ public record CreateStoryRequest(
         @Size(max = 20) String textBackground,
         UUID sharedPostId,
         @Schema(allowableValues = {"everyone", "close_friends"}) String audience,
-        @Valid @Size(max = 3) List<@NotNull StickerRequest> stickers
+        @Valid @Size(max = 10) List<@NotNull StickerRequest> stickers,
+        UUID sharedReelId
 ) {
 }

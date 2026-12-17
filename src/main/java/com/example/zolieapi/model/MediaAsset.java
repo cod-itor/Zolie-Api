@@ -49,6 +49,8 @@ public class MediaAsset {
 
     private Integer durationMs;
 
+    private String altText;
+
     @Builder.Default
     private MediaStatus status = MediaStatus.UPLOADING;
 

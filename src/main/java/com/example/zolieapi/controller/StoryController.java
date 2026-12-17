@@ -2,10 +2,13 @@ package com.example.zolieapi.controller;
 
 import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.dto.request.CreateStoryRequest;
+import com.example.zolieapi.dto.request.ReactionRequest;
 import com.example.zolieapi.dto.request.StickerAnswerRequest;
+import com.example.zolieapi.dto.request.StickerVoteRequest;
 import com.example.zolieapi.dto.request.StoryReplyRequest;
 import com.example.zolieapi.dto.response.MessageResponse;
 import com.example.zolieapi.dto.response.StickerAnswersResponse;
+import com.example.zolieapi.dto.response.StickerResponse;
 import com.example.zolieapi.dto.response.StoryResponse;
 import com.example.zolieapi.dto.response.StoryRingResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
@@ -79,6 +82,30 @@ public class StoryController {
     @ResponseStatus(HttpStatus.CREATED)
     public MessageResponse reply(@PathVariable UUID id, @Valid @RequestBody StoryReplyRequest request) {
         return storyService.reply(currentUser.id(), id, request.text());
+    }
+
+    @PostMapping("/stories/{id}/reactions")
+    @ResponseStatus(HttpStatus.CREATED)
+    public MessageResponse react(@PathVariable UUID id, @RequestBody ReactionRequest request) {
+        return storyService.react(currentUser.id(), id, request.reaction());
+    }
+
+    @DeleteMapping("/stories/{id}/reactions")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeReaction(@PathVariable UUID id) {
+        storyService.removeReaction(currentUser.id(), id);
+    }
+
+    @GetMapping("/me/stories/archive")
+    public CursorPage<StoryResponse> listArchive(@RequestParam(required = false) String cursor,
+                                                 @RequestParam(required = false) Integer limit) {
+        return storyService.listArchive(currentUser.id(), cursor, limit);
+    }
+
+    @PostMapping("/stories/{id}/stickers/{stickerId}/votes")
+    public StickerResponse vote(@PathVariable UUID id, @PathVariable UUID stickerId,
+                                @Valid @RequestBody StickerVoteRequest request) {
+        return storyService.vote(currentUser.id(), id, stickerId, request.option());
     }
 
     @PostMapping("/stories/{id}/stickers/{stickerId}/responses")

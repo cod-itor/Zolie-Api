@@ -5,6 +5,7 @@ import com.example.zolieapi.dto.request.CreateStoryRequest;
 import com.example.zolieapi.dto.request.StickerAnswerRequest;
 import com.example.zolieapi.dto.response.MessageResponse;
 import com.example.zolieapi.dto.response.StickerAnswersResponse;
+import com.example.zolieapi.dto.response.StickerResponse;
 import com.example.zolieapi.dto.response.StoryResponse;
 import com.example.zolieapi.dto.response.StoryRingResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
@@ -27,7 +28,15 @@ public interface StoryService {
 
     CursorPage<UserSummaryResponse> listViewers(UUID userId, UUID storyId, String cursor, Integer limit);
 
+    CursorPage<StoryResponse> listArchive(UUID userId, String cursor, Integer limit);
+
     MessageResponse reply(UUID userId, UUID storyId, String text);
+
+    MessageResponse react(UUID userId, UUID storyId, String reaction);
+
+    void removeReaction(UUID userId, UUID storyId);
+
+    StickerResponse vote(UUID userId, UUID storyId, UUID stickerId, int option);
 
     MessageResponse answerSticker(UUID userId, UUID storyId, UUID stickerId, StickerAnswerRequest request);
 

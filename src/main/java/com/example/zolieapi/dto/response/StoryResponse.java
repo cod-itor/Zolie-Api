@@ -17,6 +17,8 @@ public record StoryResponse(
         Integer viewCount,
         List<StickerResponse> stickers,
         Instant createdAt,
-        Instant expiresAt
+        Instant expiresAt,
+        ReelResponse sharedReel,
+        String myReaction
 ) {
 }

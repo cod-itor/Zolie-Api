@@ -24,6 +24,7 @@ public record MessageResponse(
         boolean edited,
         Instant editedAt,
         boolean removed,
-        LinkPreviewResponse linkPreview
+        LinkPreviewResponse linkPreview,
+        String storyReaction
 ) {
 }

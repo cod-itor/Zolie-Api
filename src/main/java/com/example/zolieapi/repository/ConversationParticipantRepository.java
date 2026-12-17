@@ -7,6 +7,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface ConversationParticipantRepository extends JpaRepository<ConversationParticipant, ParticipantId> {
@@ -49,6 +50,8 @@ public interface ConversationParticipantRepository extends JpaRepository<Convers
               and (c.match_id is null or m.status = 'active')
               and (c.type = 'dating' or c.last_message_at is not null)
               and u.status = 'active' and u.deleted_at is null and u.show_online_status
+              and not exists (select 1 from restrictions r
+                  where r.restricter_id = me.user_id and r.restricted_id = other.user_id)
               and not exists (select 1 from blocks b
                   where (b.blocker_id = me.user_id and b.blocked_id = other.user_id)
                      or (b.blocker_id = other.user_id and b.blocked_id = me.user_id))
@@ -61,6 +64,20 @@ public interface ConversationParticipantRepository extends JpaRepository<Convers
     @Query(value = "select count(*) from conversation_participants where user_id = :userId and pinned_at is not null",
             nativeQuery = true)
     long countPinned(UUID userId);
+
+    @Modifying
+    @Query(value = """
+            update conversation_participants set hidden_request = true
+            where conversation_id = :conversationId and user_id = :userId and state = 'request'
+            """, nativeQuery = true)
+    void markHiddenRequest(UUID conversationId, UUID userId);
+
+    @Modifying
+    @Query(value = """
+            update conversation_participants set hidden_request = false
+            where conversation_id = :conversationId and user_id = :userId
+            """, nativeQuery = true)
+    void clearHiddenRequest(UUID conversationId, UUID userId);
 
     interface MemberCountRow {
 

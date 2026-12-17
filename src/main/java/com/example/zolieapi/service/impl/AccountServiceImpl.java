@@ -202,6 +202,7 @@ public class AccountServiceImpl implements AccountService {
         userRepository.releaseEventInterestedCounts(userId);
         userRepository.releaseStoryViewCounts(userId);
         userRepository.releaseStickerResponseCounts(userId);
+        userRepository.releaseStickerOptionVotes(userId);
         userRepository.promoteGroupSuccessors(userId);
         userRepository.deleteGroupsOnlyMemberOf(userId);
         userRepository.delete(user);

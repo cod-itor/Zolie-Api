@@ -8,6 +8,7 @@ import com.example.zolieapi.dto.request.UpdatePostRequest;
 import com.example.zolieapi.dto.response.LikeResponse;
 import com.example.zolieapi.dto.response.PollResponse;
 import com.example.zolieapi.dto.response.PostResponse;
+import com.example.zolieapi.dto.response.ReactionsResponse;
 import com.example.zolieapi.dto.response.SaveResponse;
 import com.example.zolieapi.dto.response.ShareResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
@@ -85,6 +86,14 @@ public class PostController {
                                                       @RequestParam(required = false) String cursor,
                                                       @RequestParam(required = false) Integer limit) {
         return postService.listLikers(currentUser.id(), id, cursor, limit);
+    }
+
+    @GetMapping("/posts/{id}/reactions")
+    public ReactionsResponse listReactions(@PathVariable UUID id,
+                                           @RequestParam(required = false) String reaction,
+                                           @RequestParam(required = false) String cursor,
+                                           @RequestParam(required = false) Integer limit) {
+        return postService.listReactions(currentUser.id(), id, reaction, cursor, limit);
     }
 
     @PutMapping("/posts/{id}/save")

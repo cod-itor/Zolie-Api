@@ -41,6 +41,9 @@ public class StoryStickerResponse {
 
     private boolean remindMe;
 
+    @JdbcTypeCode(SqlTypes.SMALLINT)
+    private Integer optionIndex;
+
     private UUID messageId;
 
     @CreationTimestamp
