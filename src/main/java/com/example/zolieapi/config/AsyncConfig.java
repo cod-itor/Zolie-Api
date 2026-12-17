@@ -15,6 +15,7 @@ public class AsyncConfig {
 
     public static final String REALTIME_EXECUTOR = "realtimeExecutor";
     public static final String LINK_PREVIEW_EXECUTOR = "linkPreviewExecutor";
+    public static final String EXPORT_EXECUTOR = "exportExecutor";
 
     @Bean(REALTIME_EXECUTOR)
     public Executor realtimeExecutor() {
@@ -36,6 +37,17 @@ public class AsyncConfig {
         executor.setQueueCapacity(200);
         executor.setThreadNamePrefix("link-preview-");
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
+        executor.initialize();
+        return executor;
+    }
+
+    @Bean(EXPORT_EXECUTOR)
+    public Executor exportExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("export-");
         executor.initialize();
         return executor;
     }

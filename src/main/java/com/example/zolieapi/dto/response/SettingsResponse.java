@@ -10,6 +10,8 @@ public record SettingsResponse(
         String whoCanMention,
         String storyRepliesFrom,
         String theme,
-        String locale
+        String locale,
+        String whoCanSeeFollowers,
+        String whoCanTagMe
 ) {
 }

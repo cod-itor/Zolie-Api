@@ -18,7 +18,7 @@ public interface SettingsService {
 
     NotificationPreferencesResponse updateNotificationPreferences(UUID userId, NotificationPreferencesRequest request);
 
-    void registerDevice(UUID userId, String token, String deviceName);
+    boolean registerDevice(UUID userId, String token, String deviceName);
 
     List<DeviceResponse> listDevices(UUID userId);
 

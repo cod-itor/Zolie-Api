@@ -20,6 +20,8 @@ public class SettingsMapper {
                 Enums.value(user.getWhoCanMention()),
                 Enums.value(user.getStoryRepliesFrom()),
                 user.getTheme(),
-                user.getLocale());
+                user.getLocale(),
+                Enums.value(user.getWhoCanSeeFollowers()),
+                Enums.value(user.getWhoCanTagMe()));
     }
 }

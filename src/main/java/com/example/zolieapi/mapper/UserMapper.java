@@ -28,7 +28,7 @@ public class UserMapper {
         Map<UUID, String> avatars = mediaService.urls(users.stream().map(User::getProfilePhotoId).toList());
         return users.stream()
                 .map(user -> new UserSummaryResponse(user.getId(), user.getUsername(), user.getDisplayName(),
-                        avatars.get(user.getProfilePhotoId())))
+                        avatars.get(user.getProfilePhotoId()), user.isVerified()))
                 .toList();
     }
 

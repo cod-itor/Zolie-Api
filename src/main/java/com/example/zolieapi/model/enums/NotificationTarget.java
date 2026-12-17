@@ -13,7 +13,9 @@ public enum NotificationTarget {
     MATCH,
     CONVERSATION,
     REPORT,
-    EVENT;
+    EVENT,
+    LOGIN,
+    DATA_EXPORT;
 
     @Converter(autoApply = true)
     public static class JpaConverter extends LowercaseEnumConverter<NotificationTarget> {

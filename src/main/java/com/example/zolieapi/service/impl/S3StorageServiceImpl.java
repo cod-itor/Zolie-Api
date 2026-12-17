@@ -107,6 +107,15 @@ public class S3StorageServiceImpl implements StorageService {
     }
 
     @Override
+    public String privateDownloadUrl(String objectKey, Duration validFor) {
+        return presigner.presignGetObject(presign -> presign
+                        .signatureDuration(validFor)
+                        .getObjectRequest(get -> get.bucket(bucket).key(objectKey)))
+                .url()
+                .toString();
+    }
+
+    @Override
     public Optional<StoredObject> stat(String objectKey) {
         try {
             HeadObjectResponse head = client.headObject(request -> request.bucket(bucket).key(objectKey));

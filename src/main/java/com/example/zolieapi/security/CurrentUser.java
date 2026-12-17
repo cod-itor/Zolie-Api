@@ -23,6 +23,9 @@ public class CurrentUser {
         if (authUser.suspended()) {
             throw new ApiException(ErrorCode.ACCOUNT_SUSPENDED);
         }
+        if (authUser.deactivated()) {
+            throw new ApiException(ErrorCode.ACCOUNT_DEACTIVATED);
+        }
         return syncedId(authUser);
     }
 
@@ -33,7 +36,7 @@ public class CurrentUser {
     public UUID idOrGuest() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication != null && authentication.getPrincipal() instanceof AuthUser authUser
-                && authUser.isSynced() && !authUser.suspended()) {
+                && authUser.isSynced() && !authUser.suspended() && !authUser.deactivated()) {
             return authUser.userId();
         }
         return Viewer.GUEST;

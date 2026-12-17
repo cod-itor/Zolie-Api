@@ -9,6 +9,7 @@ import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.exception.ErrorCode;
 import com.example.zolieapi.model.EmailCode;
 import com.example.zolieapi.model.enums.EmailCodePurpose;
+import com.example.zolieapi.model.enums.LoginMethod;
 import com.example.zolieapi.model.User;
 import com.example.zolieapi.repository.EmailCodeRepository;
 import com.example.zolieapi.repository.UserRepository;
@@ -18,6 +19,7 @@ import com.example.zolieapi.security.RequestOrigin;
 import com.example.zolieapi.service.EmailCodeService;
 import com.example.zolieapi.service.EmailService;
 import com.example.zolieapi.service.IdentityService;
+import com.example.zolieapi.service.LoginActivityService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -58,6 +60,7 @@ public class EmailCodeServiceImpl implements EmailCodeService {
     private final UserRepository userRepository;
     private final ZolieProperties properties;
     private final LoginIdentifierResolver identifierResolver;
+    private final LoginActivityService loginActivityService;
 
     @Override
     public EmailCodeSentResponse requestCode(String identifier, String rawPurpose, RequestOrigin origin) {
@@ -80,6 +83,7 @@ public class EmailCodeServiceImpl implements EmailCodeService {
         Optional<String> email = identifierResolver.emailFor(identifier);
         consume(codeKey(identifier, email), EmailCodePurpose.LOGIN, code, origin.ip());
         String uid = identityService.findOrCreateVerifiedUser(email.orElseThrow(() -> new ApiException(ErrorCode.INVALID_CODE)));
+        loginActivityService.recordLogin(uid, LoginMethod.EMAIL_CODE, origin);
         return new CustomTokenResponse(identityService.createCustomToken(uid));
     }
 

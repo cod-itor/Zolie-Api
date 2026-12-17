@@ -22,6 +22,7 @@ public class TokenAuthenticator {
         }
         boolean admin = verified.admin() || user.getRole() == UserRole.ADMIN;
         boolean suspended = user.getStatus() == AccountStatus.SUSPENDED;
-        return new AuthUser(verified.uid(), verified.email(), admin, user.getId(), suspended);
+        boolean deactivated = user.getStatus() == AccountStatus.DEACTIVATED;
+        return new AuthUser(verified.uid(), verified.email(), admin, user.getId(), suspended, deactivated);
     }
 }

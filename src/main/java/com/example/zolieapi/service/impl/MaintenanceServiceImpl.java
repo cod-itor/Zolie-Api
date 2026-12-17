@@ -7,6 +7,8 @@ import com.example.zolieapi.model.StoryStickerResponse;
 import com.example.zolieapi.model.enums.NotificationTarget;
 import com.example.zolieapi.model.enums.NotificationType;
 import com.example.zolieapi.repository.ConversationRepository;
+import com.example.zolieapi.repository.DataExportRepository;
+import com.example.zolieapi.repository.LoginEventRepository;
 import com.example.zolieapi.repository.EmailCodeRepository;
 import com.example.zolieapi.repository.IdempotencyKeyRepository;
 import com.example.zolieapi.repository.MediaAssetRepository;
@@ -42,6 +44,8 @@ public class MaintenanceServiceImpl implements MaintenanceService {
     private static final int MAX_ERROR_LENGTH = 500;
     private static final Duration IDEMPOTENCY_RETENTION = Duration.ofDays(2);
     private static final Duration EMAIL_CODE_RETENTION = Duration.ofDays(1);
+    private static final Duration LOGIN_EVENT_RETENTION = Duration.ofDays(180);
+    private static final Duration EXPORT_RETENTION = Duration.ofDays(30);
 
     private final StoryRepository storyRepository;
     private final UserNoteRepository userNoteRepository;
@@ -52,6 +56,8 @@ public class MaintenanceServiceImpl implements MaintenanceService {
     private final EmailCodeRepository emailCodeRepository;
     private final UserRepository userRepository;
     private final ConversationRepository conversationRepository;
+    private final DataExportRepository dataExportRepository;
+    private final LoginEventRepository loginEventRepository;
     private final TransactionTemplate transactionTemplate;
     private final MediaService mediaService;
     private final AccountService accountService;
@@ -95,6 +101,7 @@ public class MaintenanceServiceImpl implements MaintenanceService {
         if (!mediaAssetRepository.tryLockJob("clean-storage")) {
             return;
         }
+        dataExportRepository.expireDue(BATCH_SIZE);
         for (DeletionRow row : mediaAssetRepository.findQueuedDeletions(BATCH_SIZE)) {
             try {
                 storageService.delete(row.getObjectKey());
@@ -125,10 +132,15 @@ public class MaintenanceServiceImpl implements MaintenanceService {
         if (!mediaAssetRepository.tryLockJob("lift-suspensions")) {
             return;
         }
-        int lifted = userRepository.liftEndedSuspensions();
-        if (lifted > 0) {
-            log.info("Lifted {} suspensions", lifted);
+        List<UUID> ended = userRepository.findEndedSuspensions(BATCH_SIZE);
+        if (ended.isEmpty()) {
+            return;
         }
+        userRepository.liftSuspensions(ended);
+        for (UUID userId : ended) {
+            notificationService.send(userId, null, NotificationType.ACCOUNT_RESTORED, NotificationTarget.USER, userId);
+        }
+        log.info("Lifted {} suspensions", ended.size());
     }
 
     @Override
@@ -170,5 +182,7 @@ public class MaintenanceServiceImpl implements MaintenanceService {
         emailCodeRepository.deleteOlderThan(Instant.now().minus(EMAIL_CODE_RETENTION));
         mediaAssetRepository.deleteOldNotifications();
         conversationRepository.deleteEmptyGroups();
+        loginEventRepository.deleteOlderThan(Instant.now().minus(LOGIN_EVENT_RETENTION));
+        dataExportRepository.deleteOlderThan(Instant.now().minus(EXPORT_RETENTION));
     }
 }

@@ -30,6 +30,7 @@ public record MeResponse(
         SettingsResponse settings,
         DatingSummaryResponse dating,
         Instant deleteAfter,
-        Instant createdAt
+        Instant createdAt,
+        boolean verified
 ) {
 }

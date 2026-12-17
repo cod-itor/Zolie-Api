@@ -75,7 +75,7 @@ public class StompAuthInterceptor implements ChannelInterceptor {
         }
         try {
             AuthUser authUser = tokenAuthenticator.authenticate(header.substring(BEARER.length()).trim());
-            if (!authUser.isSynced() || authUser.suspended()) {
+            if (!authUser.isSynced() || authUser.suspended() || authUser.deactivated()) {
                 throw new MessagingException("FORBIDDEN");
             }
             String userId = authUser.userId().toString();

@@ -14,6 +14,7 @@ public enum ErrorCode {
     FORBIDDEN(HttpStatus.FORBIDDEN, "You are not allowed to do this."),
     PROFILE_REQUIRED(HttpStatus.FORBIDDEN, "Finish sign-up with POST /me/sync first."),
     ACCOUNT_SUSPENDED(HttpStatus.FORBIDDEN, "This account is suspended."),
+    ACCOUNT_DEACTIVATED(HttpStatus.FORBIDDEN, "This account is deactivated. Reactivate it with POST /me/reactivate."),
     UNDER_18(HttpStatus.FORBIDDEN, "Dating is available from age 18."),
     DATING_PROFILE_REQUIRED(HttpStatus.FORBIDDEN, "Create a dating profile first."),
     NOT_FOUND(HttpStatus.NOT_FOUND, "Not found."),

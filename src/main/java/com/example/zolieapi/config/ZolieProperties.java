@@ -35,7 +35,7 @@ public record ZolieProperties(Auth auth, Firebase firebase, Storage storage, Cor
         }
     }
 
-    public record Email(String resendApiKey, String from, String logoUrl) {
+    public record Email(String resendApiKey, String from, String logoUrl, String webUrl) {
 
         public boolean isConfigured() {
             return resendApiKey != null && !resendApiKey.isBlank();

@@ -13,6 +13,8 @@ public record UpdateSettingsRequest(
         @Schema(allowableValues = {"everyone", "followers", "nobody"}) String whoCanMention,
         @Schema(allowableValues = {"everyone", "followers", "nobody"}) String storyRepliesFrom,
         @Schema(allowableValues = {"system", "light", "dark"}) String theme,
-        @Schema(allowableValues = {"km", "en"}) String locale
+        @Schema(allowableValues = {"km", "en"}) String locale,
+        @Schema(allowableValues = {"everyone", "followers", "nobody"}) String whoCanSeeFollowers,
+        @Schema(allowableValues = {"everyone", "followers", "nobody"}) String whoCanTagMe
 ) {
 }

@@ -1,5 +1,6 @@
 package com.example.zolieapi.job;
 
+import com.example.zolieapi.service.DataExportService;
 import com.example.zolieapi.service.MaintenanceService;
 import com.example.zolieapi.service.ReelProcessingService;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +17,7 @@ public class ScheduledJobs {
 
     private final MaintenanceService maintenanceService;
     private final ReelProcessingService reelProcessingService;
+    private final DataExportService dataExportService;
 
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
     public void expireStories() {
@@ -65,6 +67,11 @@ public class ScheduledJobs {
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT45S")
     public void sendEventReminders() {
         run("event reminders", maintenanceService::sendEventReminders);
+    }
+
+    @Scheduled(fixedDelayString = "PT2M", initialDelayString = "PT1M")
+    public void processDataExports() {
+        run("data exports", dataExportService::processQueued);
     }
 
     private void run(String name, Runnable job) {

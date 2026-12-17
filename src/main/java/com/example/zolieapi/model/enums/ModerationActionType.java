@@ -9,7 +9,10 @@ public enum ModerationActionType {
     WARN_USER,
     SUSPEND_USER,
     UNSUSPEND_USER,
-    DISMISS_REPORT;
+    DISMISS_REPORT,
+    VERIFY_USER,
+    UNVERIFY_USER,
+    FORCE_LOGOUT;
 
     @Converter(autoApply = true)
     public static class JpaConverter extends LowercaseEnumConverter<ModerationActionType> {

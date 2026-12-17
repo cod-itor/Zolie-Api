@@ -20,7 +20,11 @@ public enum NotificationType {
     COUNTDOWN_ENDED,
     EVENT_REMINDER,
     REPORT_RESOLVED,
-    MODERATION_NOTICE;
+    MODERATION_NOTICE,
+    LOGIN_ALERT,
+    DATA_EXPORT_READY,
+    ACCOUNT_VERIFIED,
+    ACCOUNT_RESTORED;
 
     @Converter(autoApply = true)
     public static class JpaConverter extends LowercaseEnumConverter<NotificationType> {

@@ -102,7 +102,8 @@ public class NotificationServiceImpl implements NotificationService {
             case MESSAGE -> preference.isMessages();
             case STORY_REPLY, STICKER_RESPONSE, COUNTDOWN_ENDED -> preference.isStoryInteractions();
             case EVENT_REMINDER -> preference.isEvents();
-            case REPORT_RESOLVED, MODERATION_NOTICE -> true;
+            case REPORT_RESOLVED, MODERATION_NOTICE, LOGIN_ALERT, DATA_EXPORT_READY, ACCOUNT_VERIFIED,
+                 ACCOUNT_RESTORED -> true;
         };
     }
 }

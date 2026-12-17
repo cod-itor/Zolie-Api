@@ -1,6 +1,7 @@
 package com.example.zolieapi.service;
 
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 
@@ -9,6 +10,8 @@ public interface StorageService {
     PresignedUpload presignUpload(String objectKey, String mimeType, long sizeBytes);
 
     String downloadUrl(String objectKey);
+
+    String privateDownloadUrl(String objectKey, Duration validFor);
 
     Optional<StoredObject> stat(String objectKey);
 

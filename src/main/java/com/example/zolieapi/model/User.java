@@ -119,4 +119,16 @@ public class User {
     private Instant deleteAfter;
 
     private String deletionReason;
+
+    private boolean verified;
+
+    private Instant verifiedAt;
+
+    private Instant deactivatedAt;
+
+    @Builder.Default
+    private AudienceRule whoCanSeeFollowers = AudienceRule.EVERYONE;
+
+    @Builder.Default
+    private AudienceRule whoCanTagMe = AudienceRule.EVERYONE;
 }

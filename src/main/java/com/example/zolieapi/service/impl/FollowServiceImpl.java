@@ -6,6 +6,7 @@ import com.example.zolieapi.common.Enums;
 import com.example.zolieapi.dto.response.FollowResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
 import com.example.zolieapi.exception.ApiException;
+import com.example.zolieapi.exception.ErrorCode;
 import com.example.zolieapi.mapper.UserMapper;
 import com.example.zolieapi.model.User;
 import com.example.zolieapi.model.enums.AccountType;
@@ -94,6 +95,7 @@ public class FollowServiceImpl implements FollowService {
     @Transactional(readOnly = true)
     public CursorPage<UserSummaryResponse> listFollowers(UUID viewerId, UUID userId, String cursor, Integer limit) {
         visibilityService.requireCanSeeContentOf(viewerId, userId);
+        requireCanSeeConnections(viewerId, userId);
         int size = CursorPage.limit(limit);
         return page(userRepository.findFollowers(userId, viewerId, Cursor.decode(cursor).id(), size + 1), size);
     }
@@ -102,6 +104,7 @@ public class FollowServiceImpl implements FollowService {
     @Transactional(readOnly = true)
     public CursorPage<UserSummaryResponse> listFollowing(UUID viewerId, UUID userId, String cursor, Integer limit) {
         visibilityService.requireCanSeeContentOf(viewerId, userId);
+        requireCanSeeConnections(viewerId, userId);
         int size = CursorPage.limit(limit);
         return page(userRepository.findFollowing(userId, viewerId, Cursor.decode(cursor).id(), size + 1), size);
     }
@@ -156,4 +159,15 @@ public class FollowServiceImpl implements FollowService {
     private CursorPage<UserSummaryResponse> page(List<User> users, int size) {
         return CursorPage.of(users, size, user -> Cursor.ofId(user.getId()), userMapper::toSummaries);
     }
+
+    private void requireCanSeeConnections(UUID viewerId, UUID ownerId) {
+        if (ownerId.equals(viewerId)) {
+            return;
+        }
+        User owner = userRepository.findById(ownerId).orElseThrow(ApiException::notFound);
+        if (!visibilityService.allows(owner.getWhoCanSeeFollowers(), ownerId, viewerId)) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "This account keeps its followers and following lists private.");
+        }
+    }
+
 }

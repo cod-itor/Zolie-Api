@@ -85,7 +85,8 @@ public class ProfileServiceImpl implements ProfileService {
                 canView ? placeService.favoritesOf(user.getId()) : List.of(),
                 userMapper.toSummaries(mutuals),
                 mutualCount,
-                user.getCreatedAt());
+                user.getCreatedAt(),
+                user.isVerified());
     }
 
     private boolean isOnline(UUID viewerId, User user) {

@@ -1,6 +1,7 @@
 package com.example.zolieapi.repository;
 
 import com.example.zolieapi.model.User;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -82,12 +83,19 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + PAGE, nativeQuery = true)
     List<User> search(String pattern, UUID viewer, UUID after, int limit);
 
+    @Query(value = """
+            select id from users
+            where status = 'suspended' and suspended_until is not null and suspended_until <= now()
+            order by suspended_until limit :limit for update skip locked
+            """, nativeQuery = true)
+    List<UUID> findEndedSuspensions(int limit);
+
     @Modifying
     @Query(value = """
             update users set status = 'active', suspended_until = null
-            where status = 'suspended' and suspended_until is not null and suspended_until <= now()
+            where id in (:ids) and status = 'suspended' and suspended_until is not null and suspended_until <= now()
             """, nativeQuery = true)
-    int liftEndedSuspensions();
+    int liftSuspensions(Collection<UUID> ids);
 
     @Modifying
     @Query(value = """
@@ -250,4 +258,18 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             where c.owner_id = :userId and
             """ + VisibilitySql.AUTHOR_ACTIVE + PAGE, nativeQuery = true)
     List<User> findCloseFriendsOf(UUID userId, UUID after, int limit);
+
+    @Query(value = """
+            select a.* from users a
+            where (:pattern = '%' or a.username ilike :pattern escape '\\' or a.display_name ilike :pattern escape '\\'
+                   or a.email ilike :pattern escape '\\')
+              and (:status = 'any'
+                   or (:status = 'active' and a.status = 'active' and a.delete_after is null)
+                   or (:status = 'deleting' and a.delete_after is not null)
+                   or (:status in ('suspended', 'deactivated') and a.status = :status))
+              and (:verified = 'any' or a.verified = (:verified = 'true'))
+              and (a.created_at, a.id) < (:time, :id)
+            order by a.created_at desc, a.id desc limit :limit
+            """, nativeQuery = true)
+    List<User> searchForAdmin(String pattern, String status, String verified, Instant time, UUID id, int limit);
 }

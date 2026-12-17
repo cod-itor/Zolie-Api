@@ -6,6 +6,7 @@ import jakarta.persistence.Converter;
 public enum AccountStatus {
     ACTIVE,
     SUSPENDED,
+    DEACTIVATED,
     DELETED;
 
     @Converter(autoApply = true)

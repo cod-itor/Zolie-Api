@@ -26,7 +26,11 @@ public class PushMessages {
             Map.entry(NotificationType.STICKER_RESPONSE, text("answered your sticker", "បានឆ្លើយស្ទីគ័ររបស់អ្នក")),
             Map.entry(NotificationType.COUNTDOWN_ENDED, text("A countdown has ended", "ការរាប់ថយក្រោយបានបញ្ចប់")),
             Map.entry(NotificationType.REPORT_RESOLVED, text("Your report was reviewed", "របាយការណ៍របស់អ្នកត្រូវបានពិនិត្យ")),
-            Map.entry(NotificationType.MODERATION_NOTICE, text("A notice from the Zolie team", "ការជូនដំណឹងពីក្រុមការងារ Zolie")));
+            Map.entry(NotificationType.MODERATION_NOTICE, text("A notice from the Zolie team", "ការជូនដំណឹងពីក្រុមការងារ Zolie")),
+            Map.entry(NotificationType.LOGIN_ALERT, text("New login to your account. Was this you?", "មានការចូលគណនីរបស់អ្នកពីឧបករណ៍ថ្មី។ តើជាអ្នកឬទេ?")),
+            Map.entry(NotificationType.DATA_EXPORT_READY, text("Your data download is ready", "ឯកសារទិន្នន័យរបស់អ្នករួចរាល់សម្រាប់ទាញយកហើយ")),
+            Map.entry(NotificationType.ACCOUNT_VERIFIED, text("Your account is now verified", "គណនីរបស់អ្នកត្រូវបានផ្ទៀងផ្ទាត់ហើយ")),
+            Map.entry(NotificationType.ACCOUNT_RESTORED, text("Your account is active again", "គណនីរបស់អ្នកដំណើរការវិញហើយ")));
 
     public String body(NotificationType type, String locale) {
         String[] bodies = BODIES.get(type);

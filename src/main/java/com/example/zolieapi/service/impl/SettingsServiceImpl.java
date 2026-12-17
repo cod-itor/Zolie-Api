@@ -79,6 +79,12 @@ public class SettingsServiceImpl implements SettingsService {
         if (request.storyRepliesFrom() != null) {
             user.setStoryRepliesFrom(Enums.parse(AudienceRule.class, request.storyRepliesFrom(), "storyRepliesFrom"));
         }
+        if (request.whoCanSeeFollowers() != null) {
+            user.setWhoCanSeeFollowers(Enums.parse(AudienceRule.class, request.whoCanSeeFollowers(), "whoCanSeeFollowers"));
+        }
+        if (request.whoCanTagMe() != null) {
+            user.setWhoCanTagMe(Enums.parse(AudienceRule.class, request.whoCanTagMe(), "whoCanTagMe"));
+        }
         if (request.isPrivate() != null) {
             changePrivacy(user, request.isPrivate());
         }
@@ -128,9 +134,10 @@ public class SettingsServiceImpl implements SettingsService {
 
     @Override
     @Transactional
-    public void registerDevice(UUID userId, String token, String deviceName) {
+    public boolean registerDevice(UUID userId, String token, String deviceName) {
         DeviceToken device = deviceTokenRepository.findByToken(token)
                 .orElseGet(() -> DeviceToken.builder().token(token).build());
+        boolean added = device.getId() == null || !userId.equals(device.getUserId());
         device.setUserId(userId);
         device.setLastSeenAt(Instant.now());
         if (deviceName != null) {
@@ -142,6 +149,7 @@ public class SettingsServiceImpl implements SettingsService {
                 .sorted(Comparator.comparing(DeviceToken::getLastSeenAt).reversed())
                 .skip(MAX_DEVICES)
                 .forEach(deviceTokenRepository::delete);
+        return added;
     }
 
     @Override

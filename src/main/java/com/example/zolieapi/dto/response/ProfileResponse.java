@@ -27,6 +27,7 @@ public record ProfileResponse(
         List<PlaceResponse> favoritePlaces,
         List<UserSummaryResponse> mutualFollowers,
         long mutualFollowerCount,
-        Instant joinedAt
+        Instant joinedAt,
+        boolean verified
 ) {
 }

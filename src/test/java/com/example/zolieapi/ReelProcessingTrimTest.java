@@ -21,6 +21,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -76,6 +77,10 @@ class ReelProcessingTrimTest {
 
             public String downloadUrl(String key) {
                 return key;
+            }
+
+            public String privateDownloadUrl(String key, Duration validFor) {
+                return downloadUrl(key);
             }
 
             public Optional<StoredObject> stat(String key) {

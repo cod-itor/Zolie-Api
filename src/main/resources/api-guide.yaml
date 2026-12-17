@@ -13,6 +13,10 @@ Account:
   POST /me/sessions/revoke: Log out of my other devices
   POST /me/deletion-request: Schedule account deletion
   DELETE /me/deletion-request: Cancel account deletion
+  POST /me/deactivate: Deactivate my account for now
+  POST /me/reactivate: Reactivate my account
+  GET /me/data-export: Check my data download
+  POST /me/data-export: Ask for a copy of my data
 
 Settings:
   GET /me/settings: Get my settings
@@ -22,6 +26,11 @@ Settings:
   GET /me/devices: List my devices
   POST /me/devices: Register this phone for push
   DELETE /me/devices/{token}: Remove this phone on logout
+
+Login Activity:
+  GET /me/login-activity: List my recent logins
+  POST /me/login-activity/{id}/not-me: Say a login wasn't me
+  POST /auth/not-me: Say a login wasn't me from the email link
 
 Interests:
   GET /interests: List all interests
@@ -224,6 +233,9 @@ Insights:
   GET /me/insights: Get my insights
   POST /posts/views: Count post views
 
+Your Activity:
+  GET /me/activity: List my likes, comments and reactions
+
 Help:
   GET /help/articles: List help articles
 
@@ -235,3 +247,7 @@ Admin:
   GET /admin/reports: List reports to review
   GET /admin/users/{id}: Get an account's moderation history
   POST /admin/reports/{id}/actions: Act on a report
+  GET /admin/users: Search accounts
+  POST /admin/users/{id}/actions: Act on an account
+  GET /admin/actions: List the moderation log
+  GET /admin/stats: Get dashboard numbers

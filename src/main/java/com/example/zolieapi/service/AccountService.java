@@ -26,6 +26,10 @@ public interface AccountService {
 
     void revokeOtherSessions(UUID userId);
 
+    void deactivate(UUID userId);
+
+    MeResponse reactivate(UUID userId);
+
     AvailabilityResponse checkUsername(String username, String clientAddress);
 
 }

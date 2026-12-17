@@ -6,6 +6,7 @@ public record UserSummaryResponse(
         UUID id,
         String username,
         String displayName,
-        String avatarUrl
+        String avatarUrl,
+        boolean verified
 ) {
 }

@@ -15,6 +15,11 @@ public record AdminUserResponse(
         Instant suspendedUntil,
         Instant createdAt,
         List<ReportResponse> reportsAgainst,
-        List<ModerationActionResponse> actions
+        List<ModerationActionResponse> actions,
+        boolean verified,
+        Instant verifiedAt,
+        Instant deactivatedAt,
+        Instant deleteAfter,
+        Instant lastActiveAt
 ) {
 }

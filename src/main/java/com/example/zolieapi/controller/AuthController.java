@@ -2,6 +2,9 @@ package com.example.zolieapi.controller;
 
 import com.example.zolieapi.dto.request.EmailCodeLoginRequest;
 import com.example.zolieapi.dto.request.EmailCodeRequest;
+import com.example.zolieapi.dto.request.NotMeRequest;
+import com.example.zolieapi.dto.response.NotMeResponse;
+import com.example.zolieapi.service.LoginActivityService;
 import com.example.zolieapi.dto.request.PasswordLoginRequest;
 import com.example.zolieapi.dto.request.PasswordResetRequest;
 import com.example.zolieapi.dto.response.AvailabilityResponse;
@@ -31,6 +34,7 @@ public class AuthController {
     private final AccountService accountService;
     private final EmailCodeService emailCodeService;
     private final LoginService loginService;
+    private final LoginActivityService loginActivityService;
 
     @GetMapping("/usernames/{username}/availability")
     public AvailabilityResponse checkUsername(@PathVariable String username, HttpServletRequest request) {
@@ -51,6 +55,11 @@ public class AuthController {
     @PostMapping("/auth/email-codes/login")
     public CustomTokenResponse loginWithEmailCode(@Valid @RequestBody EmailCodeLoginRequest body, HttpServletRequest request) {
         return emailCodeService.login(body.identifier(), body.code(), RequestOrigin.of(request));
+    }
+
+    @PostMapping("/auth/not-me")
+    public NotMeResponse reportLoginFromEmail(@Valid @RequestBody NotMeRequest body, HttpServletRequest request) {
+        return loginActivityService.notMeByLink(body.token(), RequestOrigin.of(request));
     }
 
     @PostMapping("/auth/password-reset")

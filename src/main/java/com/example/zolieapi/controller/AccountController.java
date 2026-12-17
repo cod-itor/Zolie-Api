@@ -1,6 +1,19 @@
 package com.example.zolieapi.controller;
 
+import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.dto.request.DeletionRequest;
+import com.example.zolieapi.dto.response.ActivityResponse;
+import com.example.zolieapi.dto.response.DataExportResponse;
+import com.example.zolieapi.dto.response.LoginEventResponse;
+import com.example.zolieapi.dto.response.NotMeResponse;
+import com.example.zolieapi.service.ActivityService;
+import com.example.zolieapi.service.DataExportService;
+import com.example.zolieapi.service.LoginActivityService;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Schema;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
 import com.example.zolieapi.dto.request.SyncRequest;
 import com.example.zolieapi.dto.request.UpdateProfileRequest;
 import com.example.zolieapi.dto.response.DeletionResponse;
@@ -33,6 +46,9 @@ public class AccountController {
     private final AccountService accountService;
     private final EmailCodeService emailCodeService;
     private final CurrentUser currentUser;
+    private final DataExportService dataExportService;
+    private final LoginActivityService loginActivityService;
+    private final ActivityService activityService;
 
     @PostMapping("/sync")
     public MeResponse sync(@Valid @RequestBody SyncRequest request) {
@@ -75,6 +91,49 @@ public class AccountController {
             return;
         }
         accountService.deleteAccount(currentUser.idAllowingSuspended());
+    }
+
+    @PostMapping("/deactivate")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deactivate() {
+        accountService.deactivate(currentUser.idAllowingSuspended());
+    }
+
+    @PostMapping("/reactivate")
+    public MeResponse reactivate() {
+        return accountService.reactivate(currentUser.idAllowingSuspended());
+    }
+
+    @PostMapping("/data-export")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public DataExportResponse requestDataExport() {
+        return dataExportService.request(currentUser.idAllowingSuspended());
+    }
+
+    @GetMapping("/data-export")
+    public DataExportResponse getDataExport() {
+        return dataExportService.latest(currentUser.idAllowingSuspended());
+    }
+
+    @GetMapping("/login-activity")
+    public CursorPage<LoginEventResponse> listLoginActivity(
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit) {
+        return loginActivityService.list(currentUser.idAllowingSuspended(), cursor, limit);
+    }
+
+    @PostMapping("/login-activity/{id}/not-me")
+    public NotMeResponse reportLogin(@PathVariable UUID id) {
+        return loginActivityService.notMe(currentUser.idAllowingSuspended(), id);
+    }
+
+    @GetMapping("/activity")
+    public CursorPage<ActivityResponse> listActivity(
+            @Parameter(schema = @Schema(allowableValues = {"likes", "comments", "reactions"}))
+            @RequestParam(defaultValue = "likes") String type,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(required = false) Integer limit) {
+        return activityService.list(currentUser.id(), type, cursor, limit);
     }
 
     @PostMapping("/email-verification")

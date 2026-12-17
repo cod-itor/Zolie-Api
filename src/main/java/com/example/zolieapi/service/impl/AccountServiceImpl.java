@@ -19,6 +19,7 @@ import com.example.zolieapi.model.enums.AccountStatus;
 import com.example.zolieapi.model.enums.AccountType;
 import com.example.zolieapi.model.enums.MediaPurpose;
 import com.example.zolieapi.repository.DatingProfileRepository;
+import com.example.zolieapi.repository.DeviceTokenRepository;
 import com.example.zolieapi.repository.NotificationPreferenceRepository;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.security.AuthUser;
@@ -70,6 +71,7 @@ public class AccountServiceImpl implements AccountService {
     private final RateLimiter rateLimiter;
     private final ObjectProvider<FirebaseAuth> firebaseAuth;
     private final SessionRevocations sessionRevocations;
+    private final DeviceTokenRepository deviceTokenRepository;
 
     @Override
     @Transactional
@@ -77,6 +79,7 @@ public class AccountServiceImpl implements AccountService {
         idempotencyService.lock("sync:" + authUser.firebaseUid());
         Optional<User> existing = userRepository.findByFirebaseUid(authUser.firebaseUid());
         if (existing.isPresent()) {
+            reactivateIfDeactivated(existing.get());
             return toResponse(existing.get());
         }
         rateLimiter.check("sync", authUser.firebaseUid(), 10, Duration.ofHours(1));
@@ -98,9 +101,47 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
-    @Transactional(readOnly = true)
+    @Transactional
     public MeResponse getMe(UUID userId) {
-        return toResponse(requireUser(userId));
+        User user = requireUser(userId);
+        reactivateIfDeactivated(user);
+        return toResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public void deactivate(UUID userId) {
+        User user = requireUser(userId);
+        if (user.getStatus() == AccountStatus.SUSPENDED) {
+            throw new ApiException(ErrorCode.ACCOUNT_SUSPENDED, "A suspended account cannot be deactivated until the suspension ends.");
+        }
+        if (user.getStatus() == AccountStatus.DEACTIVATED) {
+            return;
+        }
+        user.setStatus(AccountStatus.DEACTIVATED);
+        user.setDeactivatedAt(Instant.now());
+        userRepository.saveAndFlush(user);
+        deviceTokenRepository.deleteAllOfUser(userId);
+        revokeOtherSessions(userId);
+        log.info("Account deactivated by its owner: user={}", userId);
+    }
+
+    @Override
+    @Transactional
+    public MeResponse reactivate(UUID userId) {
+        User user = requireUser(userId);
+        reactivateIfDeactivated(user);
+        return toResponse(user);
+    }
+
+    private void reactivateIfDeactivated(User user) {
+        if (user.getStatus() != AccountStatus.DEACTIVATED) {
+            return;
+        }
+        user.setStatus(AccountStatus.ACTIVE);
+        user.setDeactivatedAt(null);
+        userRepository.saveAndFlush(user);
+        log.info("Account reactivated: user={}", user.getId());
     }
 
     @Override
@@ -330,6 +371,7 @@ public class AccountServiceImpl implements AccountService {
                 settingsMapper.toResponse(user),
                 dating,
                 user.getDeleteAfter(),
-                user.getCreatedAt());
+                user.getCreatedAt(),
+                user.isVerified());
     }
 }

@@ -1,7 +1,6 @@
 package com.example.zolieapi.service.impl;
 
 import com.example.zolieapi.model.Mention;
-import com.example.zolieapi.model.User;
 import com.example.zolieapi.model.enums.AccountStatus;
 import com.example.zolieapi.model.enums.NotificationTarget;
 import com.example.zolieapi.model.enums.NotificationType;
@@ -71,14 +70,18 @@ public class MentionServiceImpl implements MentionService {
                 usernames.add(matcher.group(1));
             }
         }
-        Set<User> users = new LinkedHashSet<>(userRepository.findByUsernameIn(usernames));
-        if (taggedUserIds != null && !taggedUserIds.isEmpty()) {
-            users.addAll(userRepository.findAllById(taggedUserIds.stream().distinct().limit(MAX_MENTIONS).toList()));
-        }
-        return users.stream()
-                .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
+        Set<UUID> allowed = new LinkedHashSet<>();
+        userRepository.findByUsernameIn(usernames).stream()
                 .filter(user -> visibilityService.allows(user.getWhoCanMention(), user.getId(), authorId))
-                .map(User::getId)
+                .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
+                .forEach(user -> allowed.add(user.getId()));
+        if (taggedUserIds != null && !taggedUserIds.isEmpty()) {
+            userRepository.findAllById(taggedUserIds.stream().distinct().limit(MAX_MENTIONS).toList()).stream()
+                    .filter(user -> visibilityService.allows(user.getWhoCanTagMe(), user.getId(), authorId))
+                    .filter(user -> user.getStatus() == AccountStatus.ACTIVE)
+                    .forEach(user -> allowed.add(user.getId()));
+        }
+        return allowed.stream()
                 .filter(userId -> !userId.equals(authorId))
                 .limit(MAX_MENTIONS)
                 .filter(userId -> !visibilityService.isBlockedBetween(authorId, userId))

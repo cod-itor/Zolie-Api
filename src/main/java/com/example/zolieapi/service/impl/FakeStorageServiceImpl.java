@@ -33,6 +33,11 @@ public class FakeStorageServiceImpl implements StorageService {
     }
 
     @Override
+    public String privateDownloadUrl(String objectKey, Duration validFor) {
+        return BASE_URL + objectKey + "?expires=" + Instant.now().plus(validFor).getEpochSecond();
+    }
+
+    @Override
     public Optional<StoredObject> stat(String objectKey) {
         return Optional.ofNullable(objects.get(objectKey));
     }

@@ -7,9 +7,13 @@ import com.example.zolieapi.dto.response.DeviceResponse;
 import com.example.zolieapi.dto.response.NotificationPreferencesResponse;
 import com.example.zolieapi.dto.response.SettingsResponse;
 import com.example.zolieapi.security.CurrentUser;
+import com.example.zolieapi.security.RequestOrigin;
+import com.example.zolieapi.service.LoginActivityService;
 import com.example.zolieapi.service.SettingsService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -30,6 +34,7 @@ public class SettingsController {
 
     private final SettingsService settingsService;
     private final CurrentUser currentUser;
+    private final LoginActivityService loginActivityService;
 
     @GetMapping("/settings")
     public SettingsResponse getSettings() {
@@ -54,8 +59,11 @@ public class SettingsController {
 
     @PostMapping("/devices")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void registerDevice(@Valid @RequestBody DeviceRequest request) {
-        settingsService.registerDevice(currentUser.id(), request.token(), request.deviceName());
+    public void registerDevice(@Valid @RequestBody DeviceRequest request, HttpServletRequest http) {
+        UUID userId = currentUser.id();
+        if (settingsService.registerDevice(userId, request.token(), request.deviceName())) {
+            loginActivityService.recordDevice(userId, request.deviceName(), RequestOrigin.of(http));
+        }
     }
 
     @GetMapping("/devices")
