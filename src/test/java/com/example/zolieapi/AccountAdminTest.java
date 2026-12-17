@@ -122,9 +122,17 @@ class AccountAdminTest {
         String owner = name("exp");
         String other = name("oth");
         String ownerId = read(signUp(owner), "$.id");
-        signUp(other);
+        String otherId = read(signUp(other), "$.id");
         call(owner, HttpMethod.POST, "/posts", "{\"type\":\"text\",\"caption\":\"export me\"}");
         call(other, HttpMethod.POST, "/posts", "{\"type\":\"text\",\"caption\":\"not yours\"}");
+        String storyId = read(call(owner, HttpMethod.POST, "/stories", "{\"text\":\"my moment\"}"), "$.id");
+        call(owner, HttpMethod.POST, "/me/highlights",
+                "{\"title\":\"Best bits\",\"storyIds\":[\"" + storyId + "\"]}");
+        String otherStoryId = read(call(other, HttpMethod.POST, "/stories", "{\"text\":\"their moment\"}"), "$.id");
+        call(owner, HttpMethod.POST, "/stories/" + otherStoryId + "/reactions", "{\"reaction\":\"🔥\"}");
+        call(owner, HttpMethod.PUT, "/users/" + otherId + "/mute", "{\"stories\":true}");
+        call(owner, HttpMethod.PUT, "/users/" + otherId + "/restrict", null);
+        call(owner, HttpMethod.PUT, "/me/hidden-words", "{\"words\":[\"spoiler\"]}");
 
         MvcResult first = call(owner, HttpMethod.POST, "/me/data-export", null);
         assertThat(first.getResponse().getStatus()).isEqualTo(202);
@@ -150,6 +158,12 @@ class AccountAdminTest {
                     "followers.json", "following.json", "saved.json");
             assertThat(entries.get("profile.json")).contains(owner);
             assertThat(entries.get("posts.json")).contains("export me").doesNotContain("not yours");
+            assertThat(entries.get("stories.json")).contains("my moment").doesNotContain("their moment");
+            assertThat(entries.get("highlights.json")).contains("Best bits", "my moment");
+            assertThat(entries.get("story-reactions.json")).contains("🔥", other);
+            assertThat(entries.get("muted.json")).contains(other);
+            assertThat(entries.get("restricted.json")).contains(other);
+            assertThat(entries.get("settings.json")).contains("spoiler");
         } finally {
             Files.deleteIfExists(file);
         }

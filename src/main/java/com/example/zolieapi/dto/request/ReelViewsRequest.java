@@ -7,6 +7,6 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 public record ReelViewsRequest(
-        @NotEmpty @Size(max = 50) @Valid List<@NotNull ReelViewRequest> views
+        @NotEmpty @Size(max = 50) List<@NotNull @Valid ReelViewRequest> views
 ) {
 }

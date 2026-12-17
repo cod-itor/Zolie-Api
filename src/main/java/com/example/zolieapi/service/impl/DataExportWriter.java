@@ -44,7 +44,7 @@ public class DataExportWriter {
             ===============
 
             profile.json         Your profile and interests
-            settings.json        Your settings and notification switches
+            settings.json        Your settings, notification switches and hidden words
             posts.json           Your posts. Photos and videos are in media/ while the download stays under 200 MB;
                                  every item also has a link, which may stop working after a while.
             reels.json           Your Reels with links to the videos
@@ -53,6 +53,11 @@ public class DataExportWriter {
             followers.json       People who follow you
             following.json       People you follow
             saved.json           Posts and Reels you saved, with the collection name
+            stories.json         Your stories, including the ones in your archive, with links to the photos and videos
+            highlights.json      Your highlights and the stories in each one
+            story-reactions.json Reactions you sent to other people's stories
+            muted.json           Accounts you muted and what you muted
+            restricted.json      Accounts you restricted
             dating-profile.json  Your dating profile and prompt answers, if you have one
 
             Keep this file private: it holds your personal data.
@@ -78,6 +83,7 @@ public class DataExportWriter {
             Map<String, Object> settings = new LinkedHashMap<>();
             settings.put("settings", settingsMapper.toResponse(user));
             settings.put("notifications", dataRepository.notificationPreferences(userId).orElse(Map.of()));
+            settings.put("hiddenWords", dataRepository.hiddenWords(userId));
             document(zip, "settings.json", settings);
 
             List<MediaFile> files = new ArrayList<>();
@@ -98,6 +104,14 @@ public class DataExportWriter {
             section(zip, "following.json", Section.FOLLOWING, userId, rows -> {
             });
             section(zip, "saved.json", Section.SAVED, userId, rows -> {
+            });
+            section(zip, "stories.json", Section.STORIES, userId, rows -> attachUrls(rows, List.of("mediaId")));
+            document(zip, "highlights.json", highlights(userId));
+            section(zip, "story-reactions.json", Section.STORY_REACTIONS, userId, rows -> {
+            });
+            section(zip, "muted.json", Section.MUTED, userId, rows -> {
+            });
+            section(zip, "restricted.json", Section.RESTRICTED, userId, rows -> {
             });
             dataRepository.datingProfile(userId).ifPresent(dating -> {
                 Map<String, Object> document = new LinkedHashMap<>(dating);
@@ -140,6 +154,22 @@ public class DataExportWriter {
         }
         write(zip, "\n]\n");
         zip.closeEntry();
+    }
+
+    private List<Map<String, Object>> highlights(UUID userId) {
+        List<Map<String, Object>> highlights = dataRepository.highlights(userId).stream()
+                .map(LinkedHashMap::new)
+                .collect(Collectors.toList());
+        List<Map<String, Object>> stories = dataRepository.highlightStories(userId).stream()
+                .map(LinkedHashMap::new)
+                .collect(Collectors.toList());
+        attachUrls(highlights, List.of("coverMediaId"));
+        attachUrls(stories, List.of("mediaId"));
+        Map<Object, List<Map<String, Object>>> storiesByHighlight = stories.stream()
+                .collect(Collectors.groupingBy(story -> story.remove("highlightId")));
+        highlights.forEach(highlight -> highlight.put("stories",
+                storiesByHighlight.getOrDefault(highlight.get("id"), List.of())));
+        return highlights;
     }
 
     private void attachPostMedia(List<Map<String, Object>> posts, Path mediaFolder, List<MediaFile> files) {

@@ -76,6 +76,30 @@ public class AccountDataRepository {
                     from collection_items i join collections c on c.id = i.collection_id
                     where c.user_id = :userId) x
                 where (created_at, id) > (:afterTime, :afterId)
+                """),
+        STORIES("""
+                select * from (select s.id, s.media_id, s.text_content as text, s.text_background, s.audience,
+                       s.shared_post_id, s.shared_reel_id, s.view_count, s.created_at, s.expires_at
+                from stories s where s.author_id = :userId) x
+                where (created_at, id) > (:afterTime, :afterId)
+                """),
+        STORY_REACTIONS("""
+                select * from (select r.story_id as id, u.username as story_author, r.reaction, r.created_at,
+                       r.updated_at
+                from story_reactions r join stories s on s.id = r.story_id join users u on u.id = s.author_id
+                where r.user_id = :userId) x
+                where (created_at, id) > (:afterTime, :afterId)
+                """),
+        MUTED("""
+                select * from (select u.id, u.username, u.display_name, m.mute_posts as posts,
+                       m.mute_stories as stories, m.mute_notes as notes, m.created_at
+                from mutes m join users u on u.id = m.muted_id where m.muter_id = :userId) x
+                where (created_at, id) > (:afterTime, :afterId)
+                """),
+        RESTRICTED("""
+                select * from (select u.id, u.username, u.display_name, r.created_at
+                from restrictions r join users u on u.id = r.restricted_id where r.restricter_id = :userId) x
+                where (created_at, id) > (:afterTime, :afterId)
                 """);
 
         private final String sql;
@@ -127,6 +151,33 @@ public class AccountDataRepository {
                 select p.text_en as prompt, a.answer, a.position, a.created_at
                 from dating_prompt_answers a join dating_prompts p on p.id = a.prompt_id
                 where a.user_id = :userId order by a.position
+                """, userId);
+    }
+
+    public Map<String, Object> hiddenWords(UUID userId) {
+        Map<String, Object> hiddenWords = new LinkedHashMap<>();
+        hiddenWords.put("words", jdbc.queryForList(
+                "select word from hidden_words where user_id = :userId order by created_at, word",
+                Map.of("userId", userId), String.class));
+        hiddenWords.put("hideOffensive", jdbc.queryForObject(
+                "select hide_offensive_words from users where id = :userId", Map.of("userId", userId), Boolean.class));
+        return hiddenWords;
+    }
+
+    public List<Map<String, Object>> highlights(UUID userId) {
+        return list("""
+                select id, title, cover_media_id, cover_story_id, created_at, updated_at
+                from highlights where owner_id = :userId order by updated_at desc, id desc
+                """, userId);
+    }
+
+    public List<Map<String, Object>> highlightStories(UUID userId) {
+        return list("""
+                select hs.highlight_id, s.id, s.media_id, s.text_content as text, s.audience, s.shared_post_id,
+                       s.shared_reel_id, s.created_at, hs.added_at
+                from highlights h join highlight_stories hs on hs.highlight_id = h.id
+                join stories s on s.id = hs.story_id
+                where h.owner_id = :userId order by hs.highlight_id, s.created_at, s.id
                 """, userId);
     }
 
