@@ -23,6 +23,7 @@ import com.example.zolieapi.service.EmailCodeService;
 import com.example.zolieapi.dto.response.EmailCodeSentResponse;
 import com.example.zolieapi.dto.request.EmailCodeConfirmRequest;
 import com.example.zolieapi.security.RequestOrigin;
+import com.example.zolieapi.security.AuthUser;
 
 @RestController
 @RequestMapping("/me")
@@ -68,6 +69,11 @@ public class AccountController {
     @DeleteMapping
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteAccount() {
+        AuthUser principal = currentUser.principal();
+        if (!principal.isSynced()) {
+            accountService.deleteAccountWithoutProfile(principal.firebaseUid());
+            return;
+        }
         accountService.deleteAccount(currentUser.idAllowingSuspended());
     }
 

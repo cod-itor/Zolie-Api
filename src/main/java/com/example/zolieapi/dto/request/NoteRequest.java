@@ -5,6 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
 public record NoteRequest(
-        @NotBlank @Size(max = 240) @Schema(example = "ក្តៅណាស់ 🥵") String text
+        @NotBlank @Size(max = 60) @Schema(example = "ក្តៅណាស់ 🥵") String text
 ) {
 }

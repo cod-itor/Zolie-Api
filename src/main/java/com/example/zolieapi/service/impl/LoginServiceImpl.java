@@ -27,11 +27,13 @@ public class LoginServiceImpl implements LoginService {
     public CustomTokenResponse passwordLogin(String identifier, String password, RequestOrigin origin) {
         identityService.requireAvailable();
         rateLimiter.check("password-login-ip", origin.ip(), MAX_TRIES_PER_IP, WINDOW);
-        rateLimiter.check("password-login-account", identifierResolver.normalize(identifier), MAX_TRIES_PER_ACCOUNT, WINDOW);
+        String account = identifierResolver.normalize(identifier);
+        rateLimiter.check("password-login-account", account, MAX_TRIES_PER_ACCOUNT, WINDOW);
         String email = identifierResolver.emailFor(identifier)
                 .orElseThrow(() -> new ApiException(ErrorCode.INVALID_CREDENTIALS));
         String uid = identityService.verifyPassword(email, password)
                 .orElseThrow(() -> new ApiException(ErrorCode.INVALID_CREDENTIALS));
+        rateLimiter.reset("password-login-account", account);
         return new CustomTokenResponse(identityService.createCustomToken(uid));
     }
 }

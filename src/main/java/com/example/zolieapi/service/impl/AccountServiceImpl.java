@@ -213,9 +213,11 @@ public class AccountServiceImpl implements AccountService {
     public AvailabilityResponse checkUsername(String username, String clientAddress) {
         rateLimiter.check("username-check", clientAddress, 30, Duration.ofMinutes(1));
         String normalized = username.trim().toLowerCase();
-        boolean available = USERNAME.matcher(normalized).matches() && !RESERVED_USERNAMES.contains(normalized)
-                && !userRepository.existsByUsername(normalized);
-        return new AvailabilityResponse(normalized, available);
+        String reason = !USERNAME.matcher(normalized).matches() ? "invalid"
+                : RESERVED_USERNAMES.contains(normalized) ? "reserved"
+                : userRepository.existsByUsername(normalized) ? "taken"
+                : null;
+        return new AvailabilityResponse(normalized, reason == null, reason);
     }
 
     private String cleanWebsite(String websiteUrl) {
@@ -272,6 +274,11 @@ public class AccountServiceImpl implements AccountService {
             return authUser.email().toLowerCase();
         }
         return authUser.firebaseUid().toLowerCase() + PHONE_EMAIL_DOMAIN;
+    }
+
+    @Override
+    public void deleteAccountWithoutProfile(String firebaseUid) {
+        deleteFirebaseAccount(firebaseUid);
     }
 
     private void deleteFirebaseAccount(String firebaseUid) {

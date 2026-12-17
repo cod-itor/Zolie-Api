@@ -36,6 +36,10 @@ public class RateLimiter {
         }
     }
 
+    public void reset(String action, Object subject) {
+        windows.remove(action + ":" + subject);
+    }
+
     @Scheduled(fixedDelay = 300_000)
     public void evictExpired() {
         long now = System.currentTimeMillis();

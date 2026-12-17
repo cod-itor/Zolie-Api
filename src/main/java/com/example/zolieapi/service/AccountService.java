@@ -18,6 +18,8 @@ public interface AccountService {
 
     void deleteAccount(UUID userId);
 
+    void deleteAccountWithoutProfile(String firebaseUid);
+
     DeletionResponse requestDeletion(UUID userId, String reason);
 
     void cancelDeletion(UUID userId);

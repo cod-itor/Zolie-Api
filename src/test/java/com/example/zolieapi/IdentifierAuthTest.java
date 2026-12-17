@@ -234,6 +234,37 @@ class IdentifierAuthTest {
     }
 
     @Test
+    void successfulLoginResetsTheFailureCount() throws Exception {
+        String username = username("reset9");
+        String email = username + "@example.com";
+        createUser(username, email);
+        when(identityService.verifyPassword(email, "right-password")).thenReturn(Optional.of("uid-r9"));
+        when(identityService.createCustomToken("uid-r9")).thenReturn("token-r9");
+
+        for (int i = 0; i < 9; i++) {
+            assertThat(passwordLogin(username, "wrong-" + i).getResponse().getStatus()).isEqualTo(401);
+        }
+        assertThat(passwordLogin(username, "right-password").getResponse().getStatus()).isEqualTo(200);
+        for (int i = 0; i < 10; i++) {
+            assertThat(passwordLogin(username, "wrong-again-" + i).getResponse().getStatus()).isEqualTo(401);
+        }
+        assertThat(passwordLogin(username, "wrong-last").getResponse().getStatus()).isEqualTo(429);
+    }
+
+    @Test
+    void manySuccessfulLoginsAreNeverLimited() throws Exception {
+        String username = username("many");
+        String email = username + "@example.com";
+        createUser(username, email);
+        when(identityService.verifyPassword(email, "right-password")).thenReturn(Optional.of("uid-many"));
+        when(identityService.createCustomToken("uid-many")).thenReturn("token-many");
+
+        for (int i = 0; i < 15; i++) {
+            assertThat(passwordLogin(username, "right-password").getResponse().getStatus()).isEqualTo(200);
+        }
+    }
+
+    @Test
     void resolveLoginNoLongerExists() throws Exception {
         MvcResult result = mockMvc.perform(post(API + "/auth/resolve-login")
                 .contentType(MediaType.APPLICATION_JSON)
