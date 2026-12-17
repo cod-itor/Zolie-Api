@@ -15,6 +15,6 @@ public record UpdatePostRequest(
         UUID placeId,
         Boolean commentsEnabled,
         Boolean hideLikeCount,
-        @JsonAlias("isPinned") @Schema(description = "Pin to or unpin from my profile (up to 3).") Boolean pinned
+        @JsonAlias("isPinned") Boolean pinned
 ) {
 }

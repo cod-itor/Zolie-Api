@@ -12,7 +12,7 @@ import java.util.UUID;
 public record CreatePostRequest(
         @NotBlank @Schema(allowableValues = {"text", "photo", "carousel", "video", "poll", "audio"}) String type,
         @Schema(example = "Sunset in Kampot #KampotWeekend") @Size(max = 9000) String caption,
-        @Size(max = 10) @Schema(description = "Uploaded media IDs in display order. Not used for text and poll posts.") List<@NotNull UUID> mediaIds,
+        @Size(max = 10) List<@NotNull UUID> mediaIds,
         @Valid PollRequest poll,
         @Size(max = 20) List<@NotNull UUID> taggedUserIds,
         @Schema(allowableValues = {"public", "followers", "close_friends", "private"}) String visibility,

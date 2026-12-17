@@ -15,19 +15,18 @@ import java.util.Set;
 import org.springframework.core.io.ClassPathResource;
 import org.yaml.snakeyaml.Yaml;
 
-public record ApiGuide(String intro, String errors, Map<String, String> parameters, Map<String, String> ids,
-                       List<Group> groups) {
+public record ApiGuide(List<Group> groups) {
 
     private static final String LOCATION = "api-guide.yaml";
 
-    public record Group(String name, String about, List<Endpoint> endpoints) {
+    public record Group(String name, List<Endpoint> endpoints) {
 
         List<String> paths() {
             return endpoints.stream().map(Endpoint::path).distinct().toList();
         }
     }
 
-    public record Endpoint(String method, String path, String title, String about, Map<String, String> params) {
+    public record Endpoint(String method, String path, String title) {
 
         public String call() {
             return method + " " + path;
@@ -36,13 +35,12 @@ public record ApiGuide(String intro, String errors, Map<String, String> paramete
 
     public static ApiGuide load() {
         try (InputStream source = new ClassPathResource(LOCATION).getInputStream()) {
-            Map<String, Object> root = new Yaml().load(source);
-            return new ApiGuide(
-                    text(root, "intro"),
-                    text(root, "errors"),
-                    texts(root, "parameters"),
-                    texts(root, "ids"),
-                    items(root, "groups").stream().map(ApiGuide::group).toList());
+            Map<String, Map<String, String>> root = new Yaml().load(source);
+            List<Group> groups = new ArrayList<>();
+            root.forEach((name, endpoints) -> groups.add(new Group(name, endpoints.entrySet().stream()
+                    .map(entry -> endpoint(entry.getKey(), entry.getValue()))
+                    .toList())));
+            return new ApiGuide(groups);
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -77,33 +75,8 @@ public record ApiGuide(String intro, String errors, Map<String, String> paramete
         return ordered;
     }
 
-    private static Group group(Map<String, Object> source) {
-        return new Group(
-                text(source, "name"),
-                text(source, "about"),
-                items(source, "endpoints").stream().map(ApiGuide::endpoint).toList());
-    }
-
-    private static Endpoint endpoint(Map<String, Object> source) {
-        String[] call = text(source, "call").split(" ", 2);
-        return new Endpoint(call[0], call[1], text(source, "title"), text(source, "about"), texts(source, "params"));
-    }
-
-    private static String text(Map<String, Object> source, String key) {
-        Object value = source.get(key);
-        return value == null ? "" : value.toString().strip();
-    }
-
-    private static Map<String, String> texts(Map<String, Object> source, String key) {
-        Map<String, String> result = new LinkedHashMap<>();
-        if (source.get(key) instanceof Map<?, ?> values) {
-            values.forEach((name, value) -> result.put(name.toString(), value.toString().strip()));
-        }
-        return result;
-    }
-
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> items(Map<String, Object> source, String key) {
-        return source.get(key) instanceof List<?> values ? (List<Map<String, Object>>) values : List.of();
+    private static Endpoint endpoint(String call, String title) {
+        String[] parts = call.split(" ", 2);
+        return new Endpoint(parts[0], parts[1], title.strip());
     }
 }

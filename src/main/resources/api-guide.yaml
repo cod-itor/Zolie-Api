@@ -1,809 +1,229 @@
-intro: |
-  Backend for the Zolie Android app: social feed, Reels, stories, events, 18+ dating and chats in one account.
+Account:
+  GET /usernames/{username}/availability: Check a username
+  POST /me/sync: Create account
+  POST /auth/password-login: Log in with a password
+  POST /auth/email-codes: Send a code by email
+  POST /auth/email-codes/login: Log in with an email code
+  POST /auth/password-reset: Reset password with a code
+  GET /me: Get my account
+  PATCH /me: Edit my profile
+  DELETE /me: Delete my account now
+  POST /me/email-verification: Send an email verification code
+  POST /me/email-verification/confirm: Confirm my email with a code
+  POST /me/sessions/revoke: Log out of my other devices
+  POST /me/deletion-request: Schedule account deletion
+  DELETE /me/deletion-request: Cancel account deletion
 
-  ## Start here
+Settings:
+  GET /me/settings: Get my settings
+  PATCH /me/settings: Change my settings
+  GET /me/notification-preferences: Get my notification switches
+  PUT /me/notification-preferences: Change my notification switches
+  GET /me/devices: List my devices
+  POST /me/devices: Register this phone for push
+  DELETE /me/devices/{token}: Remove this phone on logout
 
-  1. Click **Authorize** and enter a token. On a test server type `dev:<name>`, for example `dev:dara`. Add `:admin` (`dev:dara:admin`) for the admin group. The real app sends the Firebase ID token instead.
-  2. Run **Create account** in group 01 once. After that every endpoint works as that user.
-  3. To test follows, chats and dating between two people, open a second browser window with a second token such as `dev:sophea`.
+Interests:
+  GET /interests: List all interests
+  GET /me/interests: Get my interests
+  PUT /me/interests: Set my interests
 
-  ## How to read this page
+Profiles:
+  GET /users/{username}: Get a profile
+  GET /users/{id}/followers: List an account's followers
+  GET /users/{id}/following: List who an account follows
 
-  - The groups follow the app: sign up, profile, posts, Reels, stories, dating, chats, then everything else.
-  - Inside a group the endpoints are in the order you normally call them.
-  - A lock means a token is needed. No lock means a guest can call it.
+Follows:
+  PUT /users/{id}/follow: Follow someone
+  DELETE /users/{id}/follow: Unfollow or cancel my request
+  GET /me/follow-requests: List my follow requests
+  POST /me/follow-requests/{userId}/accept: Accept a follow request
+  DELETE /me/follow-requests/{userId}: Decline a follow request
+  DELETE /me/followers/{userId}: Remove a follower
 
-  ## Rules for every endpoint
+Blocks:
+  PUT /users/{id}/block: Block someone
+  DELETE /users/{id}/block: Unblock someone
+  GET /me/blocks: List who I blocked
 
-  - **Address:** every path starts with `/api/v1`.
-  - **Token:** send the header `Authorization: Bearer <token>`.
-  - **Lists:** a list returns `items` and `nextCursor`. Send `nextCursor` back as `cursor` to get the next page. `nextCursor: null` means there is nothing more. `limit` is 20 by default and 50 at most.
-  - **Errors:** every error is `{"status": 409, "code": "USERNAME_TAKEN", "message": "..."}`. Use `code` in the app and show `message` to the user.
-  - **Editing:** in a `PATCH`, a field you leave out stays as it is. Send an empty string to clear a text.
-  - **Formats:** ids are UUIDs, times are UTC in ISO-8601 (`2026-12-31T17:00:00Z`).
-  - **Files:** photos, videos and audio are uploaded first. See group 08.
+Close Friends:
+  GET /me/close-friends: List my Close Friends
+  PUT /me/close-friends/{userId}: Add a Close Friend
+  DELETE /me/close-friends/{userId}: Remove a Close Friend
 
-  ## Common flows
+Uploads:
+  POST /media/upload-url: Get an upload link
+  POST /media/{id}/complete: Confirm the upload
+  GET /media/{id}: Get a file's status
 
-  | I want to | Call in this order |
-  |---|---|
-  | Sign up | Check a username → sign up in Firebase → Create account → Set my interests |
-  | Log in | Log in with Firebase → Get my account |
-  | Post a photo | Get an upload link → send the file → Confirm the upload → Create a post |
-  | Publish a Reel | Upload the video with purpose `reel` → Publish a Reel → Get one Reel until `status` is `ready` |
-  | Chat | Open a chat → Send a message → listen on the WebSocket (group 17) |
-  | Use Dating | Check if I can use Dating → Save my dating profile → Save my location → Get today's picks |
+Feed:
+  GET /feed/home: Home feed
+  GET /feed/public: Public feed for guests
 
-errors: >-
-  Any error. The body is always `{status, code, message}`.
-  400 the request is not valid ·
-  401 the token is missing or wrong ·
-  403 signed in but not allowed ·
-  404 not found, or hidden from me ·
-  409 it already exists or was already done ·
-  422 it breaks a rule ·
-  429 too many requests, wait for the `Retry-After` seconds
+Posts:
+  POST /posts: Create a post
+  GET /posts/{id}: Get one post
+  PATCH /posts/{id}: Edit my post
+  DELETE /posts/{id}: Delete my post
+  GET /users/{id}/posts: List an account's posts
+  GET /users/{id}/posts/pinned: List an account's pinned posts
+  PUT /posts/{id}/like: Like or react to a post
+  DELETE /posts/{id}/like: Remove my like
+  GET /posts/{id}/likes: List who liked a post
+  POST /posts/{id}/poll/votes: Vote in a poll
+  PUT /posts/{id}/save: Save a post
+  DELETE /posts/{id}/save: Unsave a post
+  GET /me/saved: List my saved items
+  PUT /posts/{id}/hide: Hide a post (Not interested)
+  DELETE /posts/{id}/hide: Show a hidden post again
+  POST /posts/{id}/shares: Count a share
 
-parameters:
-  cursor: The `nextCursor` of the previous page. Leave empty for the first page.
-  limit: How many items to return. 20 by default, 50 at most.
-  q: The text to search for.
-  userId: Id of the other account.
-  username: The username, without the @.
-  stickerId: Id of the sticker inside the story.
-  tag: "The hashtag without the #."
-  Idempotency-Key: Optional. A random UUID made by the app. Sending the same key again returns the first result instead of creating a second item, so a retry after a lost connection is safe.
+Comments:
+  GET /posts/{id}/comments: List a post's comments
+  POST /posts/{id}/comments: Comment on a post
+  GET /reels/{id}/comments: List a Reel's comments
+  POST /reels/{id}/comments: Comment on a Reel
+  GET /comments/{id}/replies: List replies to a comment
+  PUT /comments/{id}/like: Like a comment
+  DELETE /comments/{id}/like: Remove my like from a comment
+  DELETE /comments/{id}: Delete a comment
 
-ids:
-  users: Id of the account.
-  posts: Id of the post.
-  reels: Id of the Reel.
-  stories: Id of the story.
-  comments: Id of the comment.
-  media: Id of the uploaded file.
-  conversations: Id of the chat.
-  messages: Id of the message.
-  matches: Id of the match.
-  collections: Id of the collection.
-  events: Id of the event.
-  sounds: Id of the sound.
-  reports: Id of the report.
+Reels:
+  POST /reels: Publish a Reel
+  GET /reels/feed: Reels feed
+  GET /reels/{id}: Get one Reel
+  DELETE /reels/{id}: Delete my Reel
+  GET /users/{id}/reels: List an account's Reels
+  PUT /reels/{id}/like: Like a Reel
+  DELETE /reels/{id}/like: Remove my like from a Reel
+  PUT /reels/{id}/save: Save a Reel
+  DELETE /reels/{id}/save: Unsave a Reel
+  POST /reels/views: Count Reel views
+  POST /reels/{id}/shares: Count a share
 
-groups:
-  - name: 01. Sign up and account
-    about: >-
-      Start here. There is no login endpoint: the phone logs in with Firebase and sends the Firebase token with
-      every request. On a test server use a `dev:<name>` token instead. After the first login, call
-      **Create account** once.
-    endpoints:
-      - call: GET /usernames/{username}/availability
-        title: Check a username
-        about: Sign-up screen. Call it while the user types a username to show if it is free. No token needed.
-      - call: POST /me/sync
-        title: Create account
-        about: >-
-          Call it once right after the first login. Send the username, display name, date of birth and
-          `termsAccepted: true`. If the account already exists it is returned as it is, so it is safe to call
-          on every app start. Under 13 is refused with code `UNDER_13`. Ages 13 to 17 start with a private account.
-      - call: POST /auth/resolve-login
-        title: Find the email for a username
-        about: >-
-          Login screen, when the user types a username instead of an email. Returns the email to give to
-          Firebase sign-in. No token needed.
-      - call: GET /me
-        title: Get my account
-        about: >-
-          The signed-in user: profile, follower and post counts, settings, age group and dating status.
-          Call it on app start to know who is logged in. Returns `PROFILE_REQUIRED` when the account was not created yet.
-      - call: PATCH /me
-        title: Edit my profile
-        about: >-
-          Edit profile screen. Send only the fields that changed. For a new avatar or cover, upload the photo
-          first (group 08) and send its media id. The date of birth cannot be changed.
-      - call: DELETE /me
-        title: Delete my account now
-        about: Deletes the account and all of its data at once. This cannot be undone.
-      - call: POST /me/sessions/revoke
-        title: Log out of my other devices
-        about: Security screen. Signs this account out on its other devices.
-      - call: POST /me/deletion-request
-        title: Schedule account deletion
-        about: Starts a 30-day countdown. The account is deleted when it ends unless the user cancels.
-      - call: DELETE /me/deletion-request
-        title: Cancel account deletion
-        about: Stops the 30-day countdown and keeps the account.
+Stories:
+  POST /stories: Post a story
+  GET /stories/feed: Story rings
+  GET /users/{id}/stories: List an account's stories
+  GET /stories/{id}: Get one story
+  DELETE /stories/{id}: Delete my story
+  POST /stories/{id}/views: Mark a story as seen
+  GET /stories/{id}/viewers: List who saw my story
+  POST /stories/{id}/replies: Reply to a story
+  GET /stories/{id}/stickers/{stickerId}/responses: List the answers to my sticker
+  POST /stories/{id}/stickers/{stickerId}/responses: Answer a sticker
+  PUT /stories/{id}/stickers/{stickerId}/reminder: Remind me about a countdown
+  DELETE /stories/{id}/stickers/{stickerId}/reminder: Remove my countdown reminder
 
-  - name: 02. Settings
-    about: Privacy, theme, language, notification switches and the phone's push token.
-    endpoints:
-      - call: GET /me/settings
-        title: Get my settings
-        about: Privacy, theme and language of the signed-in user.
-      - call: PATCH /me/settings
-        title: Change my settings
-        about: >-
-          Send only what changed: private account, who can message or mention me, who can reply to my stories,
-          online status, read receipts, data saver, theme or language.
-      - call: GET /me/notification-preferences
-        title: Get my notification switches
-        about: Which kinds of notification are on, and until when notifications are paused.
-      - call: PUT /me/notification-preferences
-        title: Change my notification switches
-        about: Turn kinds of notification on or off. Set `pausedUntil` to mute all push until that time.
-      - call: GET /me/devices
-        title: List my devices
-        about: The phones this account is logged in on.
-      - call: POST /me/devices
-        title: Register this phone for push
-        about: >-
-          Send the Firebase Cloud Messaging token after login and every time Firebase gives the app a new one.
-          Without it the phone gets no push notifications.
-      - call: DELETE /me/devices/{token}
-        title: Remove this phone on logout
-        about: Call it when the user logs out, so this phone stops getting push for the account.
-        params:
-          token: The push token that was registered for this phone.
+Dating Profile:
+  GET /dating/eligibility: Check if I can use Dating
+  GET /dating/profile: Get my dating profile
+  PUT /dating/profile: Save my dating profile
+  PUT /dating/profile/photos: Set my dating photos
+  GET /dating/prompts: List the prompt questions
+  PUT /dating/profile/prompts: Set my prompt answers
+  GET /dating/preferences: Get who I want to meet
+  PUT /dating/preferences: Set who I want to meet
+  PUT /dating/location: Save my location
+  PATCH /dating/profile/status: Turn Dating on, pause it or turn it off
 
-  - name: 03. Interests
-    about: The topics a user picks during sign-up. Names come in English and Khmer.
-    endpoints:
-      - call: GET /interests
-        title: List all interests
-        about: Every interest the user can pick, in English and Khmer. No token needed.
-      - call: GET /me/interests
-        title: Get my interests
-        about: The interests the signed-in user picked.
-      - call: PUT /me/interests
-        title: Set my interests
-        about: Replaces the whole list. At least 3 interest ids are needed.
+Dating:
+  GET /dating/discovery: Get today's picks
+  POST /dating/likes: Like someone
+  POST /dating/passes: Pass on someone
+  POST /dating/intros: Send an intro
+  GET /dating/likes/received: List who liked me
+  GET /dating/likes/received/count: Count who liked me
+  GET /dating/intros/received: List intros I received
+  GET /dating/matches: List my matches
+  DELETE /dating/matches/{id}: Unmatch
 
-  - name: 04. Profiles
-    about: Other people's profiles and their follower lists.
-    endpoints:
-      - call: GET /users/{username}
-        title: Get a profile
-        about: >-
-          Profile screen of any account, found by username. Guests can open public accounts.
-          An account that blocked me, or that does not exist, returns 404.
-      - call: GET /users/{id}/followers
-        title: List an account's followers
-        about: Followers of an account, in pages. A private account shows its list only to approved followers.
-      - call: GET /users/{id}/following
-        title: List who an account follows
-        about: The accounts someone follows, in pages. A private account shows its list only to approved followers.
+Chats:
+  GET /conversations: List my chats
+  POST /conversations: Open a chat with someone
+  GET /conversations/{id}: Get one chat
+  DELETE /conversations/{id}: Delete a chat for me
+  POST /conversations/{id}/accept: Accept a message request
+  PUT /conversations/{id}/mute: Mute a chat
+  DELETE /conversations/{id}/mute: Unmute a chat
+  GET /conversations/{id}/media: List photos and voice notes in a chat
 
-  - name: 05. Follows
-    about: Following, unfollowing and the follow requests of a private account.
-    endpoints:
-      - call: PUT /users/{id}/follow
-        title: Follow someone
-        about: >-
-          Returns `followStatus: following` for a public account and `requested` for a private one.
-          Calling it twice changes nothing.
-      - call: DELETE /users/{id}/follow
-        title: Unfollow or cancel my request
-        about: Stops following the account, or takes back a follow request that was not answered yet.
-      - call: GET /me/follow-requests
-        title: List my follow requests
-        about: People waiting for approval to follow my private account.
-      - call: POST /me/follow-requests/{userId}/accept
-        title: Accept a follow request
-        about: The person becomes a follower and can see my posts.
-      - call: DELETE /me/follow-requests/{userId}
-        title: Decline a follow request
-        about: Removes the request.
-      - call: DELETE /me/followers/{userId}
-        title: Remove a follower
-        about: Makes someone stop following me without blocking them.
+Messages:
+  GET /conversations/{id}/messages: Load messages
+  POST /conversations/{id}/messages: Send a message
+  POST /conversations/{id}/read: Mark a chat as read
+  PUT /messages/{id}/reaction: React to a message
+  DELETE /messages/{id}/reaction: Remove my reaction
 
-  - name: 06. Blocks
-    about: Blocking hides two accounts from each other everywhere in the app.
-    endpoints:
-      - call: PUT /users/{id}/block
-        title: Block someone
-        about: >-
-          Hides both accounts from each other, removes the follows in both directions and closes a dating match
-          between them.
-      - call: DELETE /users/{id}/block
-        title: Unblock someone
-        about: The two accounts can see each other again. The follows do not come back.
-      - call: GET /me/blocks
-        title: List who I blocked
-        about: The accounts the signed-in user blocked.
+Group Chats:
+  POST /conversations/groups: Create a group chat
+  PATCH /conversations/{id}: Rename a group or change its photo
+  GET /conversations/{id}/members: List a group's members
+  POST /conversations/{id}/members: Add people to a group
+  DELETE /conversations/{id}/members/{userId}: Remove someone from a group
+  PUT /conversations/{id}/members/{userId}/role: Make someone an admin or a member
+  POST /conversations/{id}/leave: Leave a group
 
-  - name: 07. Close Friends
-    about: A private list. Posts and stories can be shared with Close Friends only.
-    endpoints:
-      - call: GET /me/close-friends
-        title: List my Close Friends
-        about: Only the owner can see this list.
-      - call: PUT /me/close-friends/{userId}
-        title: Add a Close Friend
-        about: Adds someone to the list. They are not notified.
-      - call: DELETE /me/close-friends/{userId}
-        title: Remove a Close Friend
-        about: Takes someone off the list.
+Notes:
+  GET /notes: List notes
+  PUT /me/note: Set my note
+  DELETE /me/note: Remove my note
 
-  - name: 08. Uploads (photos, videos, audio)
-    about: >-
-      Every file is uploaded in three steps before it is used.
-      **1.** Get an upload link.
-      **2.** Send the file bytes to that link with an HTTP `PUT` and the same `Content-Type`. The link points
-      at the file storage, not at this API, and needs no token.
-      **3.** Confirm the upload.
-      Then use the `mediaId` in a post, Reel, story, message, avatar or event.
-    endpoints:
-      - call: POST /media/upload-url
-        title: "Step 1: Get an upload link"
-        about: >-
-          Send the kind of file, its MIME type, its size in bytes and what it is for (`purpose`). Video and
-          audio also need `durationMs`. Returns the `mediaId` and an `uploadUrl` that works for 10 minutes.
-          Limits: 10 MB for an image, 20 MB for audio, 100 MB for a video, 90 seconds for a Reel.
-      - call: POST /media/{id}/complete
-        title: "Step 3: Confirm the upload"
-        about: >-
-          Call it after the `PUT` to the upload link has finished. The API checks that the file arrived with the
-          right size and type, and returns it with status `ready` and a link to view it.
-      - call: GET /media/{id}
-        title: Get a file's status
-        about: One of my uploaded files, with its status and a link to view it.
+Notifications:
+  GET /notifications: List my notifications
+  GET /notifications/unread-count: Count unread notifications
+  POST /notifications/read: Mark notifications as read
 
-  - name: 09. Feed
-    about: The lists of posts for the home screen.
-    endpoints:
-      - call: GET /feed/home
-        title: Home feed
-        about: Posts the signed-in user may see, newest first, in pages.
-      - call: GET /feed/public
-        title: Public feed for guests
-        about: Public posts for someone who is not logged in. No token needed.
+Search:
+  GET /search: Search
 
-  - name: 10. Posts
-    about: Text, photo, carousel, video, poll and audio posts, with likes, saves and hiding.
-    endpoints:
-      - call: POST /posts
-        title: Create a post
-        about: >-
-          Set `type` to text, photo, carousel, video, poll or audio. For photos, videos and audio, upload the
-          files first (group 08) and send their ids in `mediaIds`. A poll sends `poll` with its options.
-          `visibility` decides who sees it: public, followers, close_friends or private.
-      - call: GET /posts/{id}
-        title: Get one post
-        about: Post detail screen. Guests can open public posts. A post I am not allowed to see returns 404.
-      - call: PATCH /posts/{id}
-        title: Edit my post
-        about: >-
-          Send only what changed: caption, tagged people, audience, place, pin to profile, hide the like count,
-          or comments on and off.
-      - call: DELETE /posts/{id}
-        title: Delete my post
-        about: Removes the post for everyone.
-      - call: GET /users/{id}/posts
-        title: List an account's posts
-        about: The grid on a profile screen, newest first. Guests can see public accounts.
-      - call: GET /users/{id}/posts/pinned
-        title: List an account's pinned posts
-        about: The posts shown first on a profile.
-      - call: PUT /posts/{id}/like
-        title: Like or react to a post
-        about: >-
-          An empty body is a plain like. Send `reaction` with one of 🙏 💜 😂 🔥 👏 😍 😮 to react with an emoji.
-          Calling it again changes the reaction and still counts once.
-      - call: DELETE /posts/{id}/like
-        title: Remove my like
-        about: Takes back my like or reaction.
-      - call: GET /posts/{id}/likes
-        title: List who liked a post
-        about: The people who liked or reacted, in pages.
-      - call: POST /posts/{id}/poll/votes
-        title: Vote in a poll
-        about: Send the id of the chosen option as `optionId`. Returns the new counts.
-      - call: PUT /posts/{id}/save
-        title: Save a post
-        about: Adds the post to my saved items.
-      - call: DELETE /posts/{id}/save
-        title: Unsave a post
-        about: Removes the post from my saved items.
-      - call: GET /me/saved
-        title: List my saved items
-        about: Saved screen. Use `type=post` for saved posts or `type=reel` for saved Reels.
-        params:
-          type: Which saved items to list.
-      - call: PUT /posts/{id}/hide
-        title: Hide a post (Not interested)
-        about: The post no longer shows in my feed.
-      - call: DELETE /posts/{id}/hide
-        title: Show a hidden post again
-        about: Undoes Hide.
-      - call: POST /posts/{id}/shares
-        title: Count a share
-        about: Call it when the user shares the post outside the app, so the share count goes up.
+Hashtags:
+  GET /hashtags/trending: Trending hashtags
+  GET /hashtags: Search hashtags
+  GET /hashtags/{tag}/posts: List posts with a hashtag
+  GET /hashtags/{tag}/reels: List Reels with a hashtag
 
-  - name: 11. Comments
-    about: Comments and replies on posts and Reels.
-    endpoints:
-      - call: GET /posts/{id}/comments
-        title: List a post's comments
-        about: Top-level comments, newest first. Load the replies of one comment with List replies.
-      - call: POST /posts/{id}/comments
-        title: Comment on a post
-        about: Send `text`. To reply to a comment, also send its id as `parentId`. People named with @username are notified.
-      - call: GET /reels/{id}/comments
-        title: List a Reel's comments
-        about: Top-level comments, newest first.
-      - call: POST /reels/{id}/comments
-        title: Comment on a Reel
-        about: Send `text`. To reply to a comment, also send its id as `parentId`.
-      - call: GET /comments/{id}/replies
-        title: List replies to a comment
-        about: The replies under one comment, oldest first.
-      - call: PUT /comments/{id}/like
-        title: Like a comment
-        about: Likes a comment. Calling it twice counts once.
-      - call: DELETE /comments/{id}/like
-        title: Remove my like from a comment
-        about: Takes back my like.
-      - call: DELETE /comments/{id}
-        title: Delete a comment
-        about: Allowed for the person who wrote it and for the owner of the post or Reel.
+Places:
+  GET /places: Search places
+  GET /places/popular: Popular places
 
-  - name: 12. Reels
-    about: >-
-      Short vertical videos. Upload the video first with purpose `reel` (group 08), then publish it.
-      A new Reel is converted on the server, so it starts as `processing` and becomes `ready` a little later.
-    endpoints:
-      - call: POST /reels
-        title: Publish a Reel
-        about: >-
-          Send the id of the uploaded video as `videoMediaId`, with an optional caption, place and sound.
-          The Reel comes back with status `processing`. Call Get one Reel every few seconds until it is `ready`.
-      - call: GET /reels/feed
-        title: Reels feed
-        about: Reels to swipe through, newest first. Guests can watch public Reels.
-      - call: GET /reels/{id}
-        title: Get one Reel
-        about: One Reel with its video link, thumbnail and `status` (processing, ready or failed).
-      - call: DELETE /reels/{id}
-        title: Delete my Reel
-        about: Removes the Reel and its video file.
-      - call: GET /users/{id}/reels
-        title: List an account's Reels
-        about: The Reels tab on a profile. Guests can see public accounts.
-      - call: PUT /reels/{id}/like
-        title: Like a Reel
-        about: Likes a Reel. Calling it twice counts once.
-      - call: DELETE /reels/{id}/like
-        title: Remove my like from a Reel
-        about: Takes back my like.
-      - call: PUT /reels/{id}/save
-        title: Save a Reel
-        about: Adds the Reel to my saved items.
-      - call: DELETE /reels/{id}/save
-        title: Unsave a Reel
-        about: Removes the Reel from my saved items.
-      - call: POST /reels/views
-        title: Count Reel views
-        about: >-
-          Send the Reels the user watched and for how many milliseconds, several at once. Call it every few
-          Reels instead of once per Reel.
-      - call: POST /reels/{id}/shares
-        title: Count a share
-        about: Call it when the user shares the Reel outside the app.
+Sounds:
+  GET /sounds: Search sounds
+  POST /sounds: Add a sound
+  GET /sounds/{id}: Get one sound
+  GET /sounds/{id}/reels: List Reels that use a sound
 
-  - name: 13. Stories
-    about: Photos, videos or text that disappear after 24 hours, with question, emoji slider and countdown stickers.
-    endpoints:
-      - call: POST /stories
-        title: Post a story
-        about: >-
-          Send an uploaded photo or video as `mediaId`, or only `text` for a text story. `audience` is everyone
-          or close_friends. `stickers` is optional.
-      - call: GET /stories/feed
-        title: Story rings
-        about: "The row of circles on the home screen: accounts with active stories I may see."
-      - call: GET /users/{id}/stories
-        title: List an account's stories
-        about: The active stories of one account, oldest first. Call it when the user taps a story ring.
-      - call: GET /stories/{id}
-        title: Get one story
-        about: One active story, for example when opened from a notification or a chat reply.
-      - call: DELETE /stories/{id}
-        title: Delete my story
-        about: Removes my story before the 24 hours are over.
-      - call: POST /stories/{id}/views
-        title: Mark a story as seen
-        about: Call it when a story is shown on screen. The owner then sees me in the viewer list.
-      - call: GET /stories/{id}/viewers
-        title: List who saw my story
-        about: Only the owner of the story can call it.
-      - call: POST /stories/{id}/replies
-        title: Reply to a story
-        about: The reply arrives as a private message in the chat with the story's owner.
-      - call: GET /stories/{id}/stickers/{stickerId}/responses
-        title: List the answers to my sticker
-        about: Only the owner of the story can call it. A slider also returns the average.
-      - call: POST /stories/{id}/stickers/{stickerId}/responses
-        title: Answer a sticker
-        about: Send `text` for a question sticker or `value` for an emoji slider. One answer per person.
-      - call: PUT /stories/{id}/stickers/{stickerId}/reminder
-        title: Remind me about a countdown
-        about: The user gets a notification when the countdown sticker ends.
-      - call: DELETE /stories/{id}/stickers/{stickerId}/reminder
-        title: Remove my countdown reminder
-        about: Turns the reminder off.
+Collections:
+  GET /me/collections: List my collections
+  POST /me/collections: Create a collection
+  PATCH /me/collections/{id}: Rename a collection
+  DELETE /me/collections/{id}: Delete a collection
+  GET /me/collections/{id}/items: List a collection's items
+  PUT /me/collections/{id}/items: Add an item to a collection
+  DELETE /me/collections/{id}/items: Remove an item from a collection
 
-  - name: "14. Dating: set up (18+)"
-    about: >-
-      Dating is a separate space for adults. Under 18 every dating endpoint returns `UNDER_18`.
-      Set up in this order: check if I can use it, save the profile, photos and prompts, then the preferences
-      and the location.
-    endpoints:
-      - call: GET /dating/eligibility
-        title: Check if I can use Dating
-        about: >-
-          Call it before showing the Dating tab. `reason` says what is missing: under_18, no_profile, paused or off.
-      - call: GET /dating/profile
-        title: Get my dating profile
-        about: The signed-in user's dating profile with photos and prompt answers.
-      - call: PUT /dating/profile
-        title: Save my dating profile
-        about: Creates the dating profile the first time and updates it afterwards. `gender` is required.
-      - call: PUT /dating/profile/photos
-        title: Set my dating photos
-        about: Send up to 6 uploaded photo ids (purpose `dating`) in the order they should show. Replaces the whole list.
-      - call: GET /dating/prompts
-        title: List the prompt questions
-        about: The questions a user can answer on the profile, in English and Khmer.
-      - call: PUT /dating/profile/prompts
-        title: Set my prompt answers
-        about: Send up to 3 answers in the order they should show. Replaces the whole list.
-      - call: GET /dating/preferences
-        title: Get who I want to meet
-        about: Genders, age range and distance the user is looking for.
-      - call: PUT /dating/preferences
-        title: Set who I want to meet
-        about: Genders, age range (18 and up) and distance from 1 to 200 km.
-      - call: PUT /dating/location
-        title: Save my location
-        about: >-
-          Send the phone's latitude and longitude. It is rounded to about 1 km, used only to sort by distance,
-          and never shown to anyone.
-      - call: PATCH /dating/profile/status
-        title: Turn Dating on, pause it or turn it off
-        about: Send `status` as on, paused or off. Only `on` shows me to other people.
+Events:
+  GET /events: List upcoming events
+  POST /events: Host an event
+  GET /events/{id}: Get one event
+  PATCH /events/{id}: Edit my event
+  DELETE /events/{id}: Cancel my event
+  PUT /events/{id}/rsvp: Say I'm going or interested
+  DELETE /events/{id}/rsvp: Remove my RSVP
+  GET /events/{id}/attendees: List who is going
 
-  - name: "15. Dating: discover and match (18+)"
-    about: >-
-      Daily picks, likes, passes and intros. A match happens when two people like each other, and it opens a
-      dating chat (groups 16 and 17, folder `dating`).
-    endpoints:
-      - call: GET /dating/discovery
-        title: Get today's picks
-        about: >-
-          The people to show today, 5 a day. Distance is a band such as "within 5 km", never an exact number.
-          `DAILY_PICKS_USED` means come back tomorrow.
-      - call: POST /dating/likes
-        title: Like someone
-        about: "Returns `matched: true` when the other person already liked me. A match opens a chat."
-      - call: POST /dating/passes
-        title: Pass on someone
-        about: The person is not shown to me again.
-      - call: POST /dating/intros
-        title: Send an intro
-        about: >-
-          A like with one short message, optionally about one of their prompt answers. Only one intro per person;
-          a second try returns `INTRO_ALREADY_SENT`.
-      - call: GET /dating/likes/received
-        title: List who liked me
-        about: People who liked me or sent me an intro and are waiting for an answer.
-      - call: GET /dating/likes/received/count
-        title: Count who liked me
-        about: How many people liked me this week and are still waiting for an answer. Use it for the badge on the Dating tab.
-      - call: GET /dating/intros/received
-        title: List intros I received
-        about: Intros waiting for my answer. Like the sender to match, or pass.
-      - call: GET /dating/matches
-        title: List my matches
-        about: My matches, newest first.
-      - call: DELETE /dating/matches/{id}
-        title: Unmatch
-        about: Ends the match and closes the dating chat for both people.
+Insights:
+  GET /me/insights: Get my insights
+  POST /posts/views: Count post views
 
-  - name: 16. Chats
-    about: >-
-      The inbox: one-to-one chats, group chats and dating chats. Messages inside a chat are in group 17.
-      A message from someone I do not follow can arrive as a message request.
-    endpoints:
-      - call: GET /conversations
-        title: List my chats
-        about: >-
-          Inbox screen. Each chat comes with its last message and unread count. `folder` picks the tab:
-          inbox, unread, requests or dating.
-        params:
-          folder: Which tab of the inbox to show.
-      - call: POST /conversations
-        title: Open a chat with someone
-        about: >-
-          Send the other person's `userId`. Returns the existing chat with them, or creates it. Call it when the
-          user taps Message on a profile.
-      - call: GET /conversations/{id}
-        title: Get one chat
-        about: One chat, one-to-one or group.
-      - call: DELETE /conversations/{id}
-        title: Delete a chat for me
-        about: Removes the chat and its history from my inbox only. The other people keep theirs.
-      - call: POST /conversations/{id}/accept
-        title: Accept a message request
-        about: Moves the chat from requests to the inbox, so the sender's messages arrive normally.
-      - call: PUT /conversations/{id}/mute
-        title: Mute a chat
-        about: No push notifications for this chat's messages.
-      - call: DELETE /conversations/{id}/mute
-        title: Unmute a chat
-        about: Push notifications for this chat are back on.
-      - call: GET /conversations/{id}/media
-        title: List photos and voice notes in a chat
-        about: The shared media screen of a chat, newest first.
+Help:
+  GET /help/articles: List help articles
 
-  - name: 17. Messages
-    about: |
-      Loading and sending messages inside a chat. New messages also arrive live over a WebSocket, so the app does not need to keep asking.
+Reports:
+  POST /reports: Report something
+  GET /me/reports: List my reports
 
-      **Live chat (WebSocket, STOMP):** connect to `/ws` on the same server (for example `wss://your-server/ws`) and send the header `Authorization: Bearer <token>` in the `CONNECT` frame.
-
-      | Subscribe to | You receive |
-      |---|---|
-      | `/user/queue/messages` | New messages in any of my chats |
-      | `/user/queue/receipts` | Someone read my messages |
-      | `/user/queue/reactions` | A reaction was added or removed |
-      | `/user/queue/typing` | Someone is typing |
-      | `/user/queue/conversations` | A chat changed: renamed, member added or removed |
-      | `/user/queue/notifications` | A new notification |
-      | `/user/queue/acks` | Confirmation of a message I sent over the socket |
-      | `/user/queue/errors` | An error for something I sent over the socket |
-
-      | Send to | Body |
-      |---|---|
-      | `/app/conversations/{id}/messages` | Same body as Send a message |
-      | `/app/conversations/{id}/typing` | `{"typing": true}` |
-      | `/app/conversations/{id}/read` | `{"lastReadMessageId": "..."}` |
-    endpoints:
-      - call: GET /conversations/{id}/messages
-        title: Load messages
-        about: >-
-          Chat screen. Returns the newest messages first. To load older ones while the user scrolls up, send the
-          `nextCursor` as `before`.
-        params:
-          before: The `nextCursor` of the previous page, to load older messages.
-      - call: POST /conversations/{id}/messages
-        title: Send a message
-        about: >-
-          `type` is text, image, voice, shared_post or shared_reel. Images and voice notes are uploaded first
-          with purpose `chat` (group 08). Send a random `clientMessageId` made by the app: sending the same id
-          again returns the first message, so a retry never sends it twice.
-      - call: POST /conversations/{id}/read
-        title: Mark a chat as read
-        about: Send the id of the newest message on screen. The unread count drops and the sender can see it was read.
-      - call: PUT /messages/{id}/reaction
-        title: React to a message
-        about: Send one of 🙏 💜 😂 🔥 👏 😍 😮. One reaction per person; sending another one replaces it.
-      - call: DELETE /messages/{id}/reaction
-        title: Remove my reaction
-        about: Takes back my reaction from a message.
-
-  - name: 18. Group chats
-    about: >-
-      Chats with up to 50 people. The creator is the owner; the owner can make admins. A person who is added
-      sees the group as a request until they accept it (Accept a message request, group 16).
-    endpoints:
-      - call: POST /conversations/groups
-        title: Create a group chat
-        about: "`title` and `memberIds` (1 to 49 other people) are required. A group photo is optional."
-      - call: PATCH /conversations/{id}
-        title: Rename a group or change its photo
-        about: Allowed for the owner and admins.
-      - call: GET /conversations/{id}/members
-        title: List a group's members
-        about: "Everyone in the group with their role: owner, admin or member."
-      - call: POST /conversations/{id}/members
-        title: Add people to a group
-        about: Allowed for the owner and admins.
-      - call: DELETE /conversations/{id}/members/{userId}
-        title: Remove someone from a group
-        about: Allowed for the owner and admins.
-      - call: PUT /conversations/{id}/members/{userId}/role
-        title: Make someone an admin or a member
-        about: Only the owner can change roles.
-      - call: POST /conversations/{id}/leave
-        title: Leave a group
-        about: Takes me out of the group. If I was the owner, another member becomes the owner.
-
-  - name: 19. Notes
-    about: The short status bubbles above the inbox. A note disappears after 24 hours.
-    endpoints:
-      - call: GET /notes
-        title: List notes
-        about: My note first, then the notes of people I follow.
-      - call: PUT /me/note
-        title: Set my note
-        about: Up to 60 characters. It replaces my current note and shows for 24 hours.
-      - call: DELETE /me/note
-        title: Remove my note
-        about: Takes my note down early.
-
-  - name: 20. Notifications
-    about: "The activity list: likes, comments, follows, mentions, matches and more."
-    endpoints:
-      - call: GET /notifications
-        title: List my notifications
-        about: Activity screen, newest first, in pages.
-      - call: GET /notifications/unread-count
-        title: Count unread notifications
-        about: The number for the badge on the bell.
-      - call: POST /notifications/read
-        title: Mark notifications as read
-        about: Send `upToId` to mark everything up to that notification as read, or an empty body to mark all.
-
-  - name: 21. Search
-    about: One search for people, posts, Reels, hashtags and places. Khmer text works.
-    endpoints:
-      - call: GET /search
-        title: Search
-        about: Send the text as `q` and what to look for as `type`. Only public posts and Reels are found.
-        params:
-          type: What to search for.
-
-  - name: 22. Hashtags
-    about: Finding hashtags and the public posts and Reels that use them.
-    endpoints:
-      - call: GET /hashtags/trending
-        title: Trending hashtags
-        about: The most used hashtags in public posts of the last 7 days.
-      - call: GET /hashtags
-        title: Search hashtags
-        about: Suggestions while the user types a hashtag. Khmer and Latin letters both work.
-      - call: GET /hashtags/{tag}/posts
-        title: List posts with a hashtag
-        about: Public posts that use the hashtag.
-      - call: GET /hashtags/{tag}/reels
-        title: List Reels with a hashtag
-        about: Public Reels that use the hashtag.
-
-  - name: 23. Places
-    about: Places for location tags on posts, Reels and events.
-    endpoints:
-      - call: GET /places
-        title: Search places
-        about: Find a place by its English or Khmer name when the user adds a location.
-      - call: GET /places/popular
-        title: Popular places
-        about: Places people love, for the Explore screen.
-
-  - name: 24. Sounds
-    about: Songs and sounds for Reels and posts.
-    endpoints:
-      - call: GET /sounds
-        title: Search sounds
-        about: Add music screen. With `q` it searches songs and sounds; without it, it lists the most used ones.
-      - call: POST /sounds
-        title: Add a sound
-        about: Send a title, an artist name and an uploaded audio file (purpose `sound`).
-      - call: GET /sounds/{id}
-        title: Get one sound
-        about: One sound with how many posts and Reels use it.
-      - call: GET /sounds/{id}/reels
-        title: List Reels that use a sound
-        about: "The sound's page: every public Reel made with it."
-
-  - name: 25. Collections
-    about: Folders for saved posts and Reels, such as "Travel ideas".
-    endpoints:
-      - call: GET /me/collections
-        title: List my collections
-        about: My collections with how many items each one holds.
-      - call: POST /me/collections
-        title: Create a collection
-        about: Send a name.
-      - call: PATCH /me/collections/{id}
-        title: Rename a collection
-        about: Send the new name.
-      - call: DELETE /me/collections/{id}
-        title: Delete a collection
-        about: Removes the folder. The posts and Reels in it stay saved.
-      - call: GET /me/collections/{id}/items
-        title: List a collection's items
-        about: The posts and Reels in one collection, newest first.
-      - call: PUT /me/collections/{id}/items
-        title: Add an item to a collection
-        about: Send `postId` or `reelId`. The item is also saved if it was not saved yet.
-      - call: DELETE /me/collections/{id}/items
-        title: Remove an item from a collection
-        about: Send `postId` or `reelId` as a query parameter. The item stays saved.
-        params:
-          postId: The post to remove. Send this or `reelId`.
-          reelId: The Reel to remove. Send this or `postId`.
-
-  - name: 26. Events
-    about: Local events with a date, a place and RSVPs.
-    endpoints:
-      - call: GET /events
-        title: List upcoming events
-        about: What's on screen, soonest first. Filter by time, place or category. Guests see public events.
-        params:
-          placeId: Only events at this place.
-          category: Only events of this kind.
-      - call: POST /events
-        title: Host an event
-        about: "`title` and `startsAt` are required. Place, end time, price note and a cover photo (uploaded with purpose `event`) are optional."
-      - call: GET /events/{id}
-        title: Get one event
-        about: Event detail screen, with my RSVP and the friends who are going.
-      - call: PATCH /events/{id}
-        title: Edit my event
-        about: Send only what changed. Only the host can edit.
-      - call: DELETE /events/{id}
-        title: Cancel my event
-        about: Only the host can cancel.
-      - call: PUT /events/{id}/rsvp
-        title: Say I'm going or interested
-        about: Send `status` as going or interested. Sending again changes the answer.
-      - call: DELETE /events/{id}/rsvp
-        title: Remove my RSVP
-        about: Takes back my going or interested answer.
-      - call: GET /events/{id}/attendees
-        title: List who is going
-        about: The guest list, when the host chose to show it.
-        params:
-          status: List the people who are going or the people who are interested.
-
-  - name: 27. Insights
-    about: "Numbers about my own account: reach, profile visits and followers."
-    endpoints:
-      - call: GET /me/insights
-        title: Get my insights
-        about: Reach, profile visits, new followers, top posts and audience for the last days.
-        params:
-          days: How many days back to count.
-      - call: POST /posts/views
-        title: Count post views
-        about: >-
-          Send the ids of the posts that were shown on screen, several at once. This feeds the reach numbers.
-          Call it every few posts instead of once per post.
-
-  - name: 28. Help
-    about: Help and safety articles shown inside the app.
-    endpoints:
-      - call: GET /help/articles
-        title: List help articles
-        about: Articles in English and Khmer. No token needed.
-        params:
-          topic: Only articles about this topic.
-
-  - name: 29. Reports
-    about: Reporting something that breaks the rules.
-    endpoints:
-      - call: POST /reports
-        title: Report something
-        about: >-
-          Report an account, post, Reel, comment, story or message. Send what it is (`targetType`), its id and a
-          reason. Each item can be reported once per person; a second try returns `ALREADY_REPORTED`.
-      - call: GET /me/reports
-        title: List my reports
-        about: The reports I sent and what happened to each one.
-
-  - name: 30. Admin
-    about: For moderators only. Needs an admin token (`dev:<name>:admin` on a test server).
-    endpoints:
-      - call: GET /admin/reports
-        title: List reports to review
-        about: The report queue, oldest first, each with the reported item.
-        params:
-          status: Which reports to list.
-      - call: GET /admin/users/{id}
-        title: Get an account's moderation history
-        about: An account with the reports against it and the actions already taken.
-      - call: POST /admin/reports/{id}/actions
-        title: Act on a report
-        about: >-
-          `action` is remove (delete the content), warn, suspend (with `suspendedUntil` in the future), unsuspend or dismiss.
-          The person who reported is notified.
+Admin:
+  GET /admin/reports: List reports to review
+  GET /admin/users/{id}: Get an account's moderation history
+  POST /admin/reports/{id}/actions: Act on a report

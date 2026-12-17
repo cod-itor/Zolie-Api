@@ -10,6 +10,6 @@ import java.util.UUID;
 public record CreateSoundRequest(
         @NotBlank @Size(max = 120) String title,
         @Size(max = 80) String artistName,
-        @NotNull @Schema(description = "Uploaded audio (purpose sound).") UUID audioMediaId
+        @NotNull UUID audioMediaId
 ) {
 }

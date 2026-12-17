@@ -12,7 +12,7 @@ public record EventRequest(
         @NotBlank @Size(max = 120) @Schema(example = "Boat races at Riverside") String title,
         @Size(max = 2000) String description,
         @Schema(allowableValues = {"festival", "music", "food", "sports", "market", "community", "other"}) String category,
-        @Schema(description = "Uploaded image (purpose event).") UUID coverMediaId,
+        UUID coverMediaId,
         @NotNull @Schema(example = "2026-11-24T07:00:00Z") Instant startsAt,
         Instant endsAt,
         UUID placeId,

@@ -1,6 +1,5 @@
 package com.example.zolieapi.dto.response;
 
-import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -20,7 +19,7 @@ public record PostResponse(
         int likeCount,
         int commentCount,
         int shareCount,
-        @Schema(description = "Only for my own posts.") Long reachCount,
+        Long reachCount,
         boolean likedByMe,
         String myReaction,
         List<String> topReactions,

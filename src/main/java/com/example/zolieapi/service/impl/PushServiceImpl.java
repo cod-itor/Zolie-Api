@@ -3,11 +3,13 @@ package com.example.zolieapi.service.impl;
 import com.example.zolieapi.model.DeviceToken;
 import com.example.zolieapi.repository.DeviceTokenRepository;
 import com.example.zolieapi.service.PushService;
+import com.google.firebase.messaging.AndroidConfig;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class PushServiceImpl implements PushService {
+
+    private static final Set<String> URGENT_TYPES = Set.of("new_message", "match");
 
     private final DeviceTokenRepository deviceTokenRepository;
     private final ObjectProvider<FirebaseMessaging> firebaseMessaging;
@@ -38,7 +42,14 @@ public class PushServiceImpl implements PushService {
 
     private void sendToDevice(FirebaseMessaging messaging, DeviceToken device, Map<String, String> data) {
         try {
-            messaging.send(Message.builder().setToken(device.getToken()).putAllData(data).build());
+            AndroidConfig.Priority priority = URGENT_TYPES.contains(data.get("type"))
+                    ? AndroidConfig.Priority.HIGH
+                    : AndroidConfig.Priority.NORMAL;
+            messaging.send(Message.builder()
+                    .setToken(device.getToken())
+                    .putAllData(data)
+                    .setAndroidConfig(AndroidConfig.builder().setPriority(priority).build())
+                    .build());
         } catch (FirebaseMessagingException e) {
             if (e.getMessagingErrorCode() == MessagingErrorCode.UNREGISTERED) {
                 deviceTokenRepository.delete(device);

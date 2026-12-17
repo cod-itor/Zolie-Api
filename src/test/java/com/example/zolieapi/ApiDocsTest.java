@@ -23,9 +23,8 @@ import org.springframework.test.web.servlet.MockMvc;
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ApiDocsTest {
 
-    private static final String API = "/api/v1";
     private static final String SCHEMA_PREFIX = "#/components/schemas/";
-    private static final int LONGEST_TITLE = 45;
+    private static final int LONGEST_NAME = 45;
 
     @Autowired
     private MockMvc mockMvc;
@@ -67,21 +66,19 @@ class ApiDocsTest {
     }
 
     @Test
-    void everyEndpointHasAShortNameAndADescription() {
+    void everyEndpointHasAShortName() {
         List<String> names = JsonPath.read(document, "$.paths.*.*.summary");
-        List<String> descriptions = JsonPath.read(document, "$.paths.*.*.description");
         int endpoints = guide.groups().stream().mapToInt(group -> group.endpoints().size()).sum();
 
-        assertThat(names).hasSize(endpoints).allSatisfy(name -> assertThat(name).isNotBlank().hasSizeLessThanOrEqualTo(LONGEST_TITLE));
-        assertThat(descriptions).hasSize(endpoints).allSatisfy(description -> assertThat(description).isNotBlank());
+        assertThat(names).hasSize(endpoints)
+                .allSatisfy(name -> assertThat(name).isNotBlank().hasSizeLessThanOrEqualTo(LONGEST_NAME));
     }
 
     @Test
-    void everyParameterIsExplained() {
-        List<Map<String, Object>> parameters = JsonPath.read(document, "$.paths.*.*.parameters[*]");
+    void tryItOutCallsTheVersionedApi() {
+        List<String> servers = JsonPath.read(document, "$.servers[*].url");
 
-        assertThat(parameters).isNotEmpty().allSatisfy(parameter ->
-                assertThat(parameter.get("description")).as("parameter %s", parameter.get("name")).isNotNull());
+        assertThat(servers).containsExactly("/api/v1");
     }
 
     private Map<String, List<String>> shownEndpoints() {
@@ -90,7 +87,7 @@ class ApiDocsTest {
         paths.forEach((path, item) -> item.forEach((method, value) -> {
             if (value instanceof Map<?, ?> operation && operation.get("tags") instanceof List<?> tags) {
                 shown.computeIfAbsent(tags.getFirst().toString(), key -> new ArrayList<>())
-                        .add(method.toUpperCase() + " " + path.substring(API.length()));
+                        .add(method.toUpperCase() + " " + path);
             }
         }));
         return shown;

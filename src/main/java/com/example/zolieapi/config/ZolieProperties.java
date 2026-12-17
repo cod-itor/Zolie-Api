@@ -4,7 +4,7 @@ import java.util.List;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties(prefix = "zolie")
-public record ZolieProperties(Auth auth, Firebase firebase, Storage storage, Cors cors) {
+public record ZolieProperties(Auth auth, Firebase firebase, Storage storage, Cors cors, Email email) {
 
     public record Cors(List<String> allowedOrigins) {
 
@@ -16,7 +16,7 @@ public record ZolieProperties(Auth auth, Firebase firebase, Storage storage, Cor
     public record Auth(boolean devTokensEnabled) {
     }
 
-    public record Firebase(String credentialsPath) {
+    public record Firebase(String credentialsPath, String webApiKey) {
 
         public boolean isConfigured() {
             return credentialsPath != null && !credentialsPath.isBlank();
@@ -32,6 +32,13 @@ public record ZolieProperties(Auth auth, Firebase firebase, Storage storage, Cor
 
         public String presignEndpoint() {
             return publicEndpoint == null || publicEndpoint.isBlank() ? endpoint : publicEndpoint;
+        }
+    }
+
+    public record Email(String resendApiKey, String from, String logoUrl) {
+
+        public boolean isConfigured() {
+            return resendApiKey != null && !resendApiKey.isBlank();
         }
     }
 }

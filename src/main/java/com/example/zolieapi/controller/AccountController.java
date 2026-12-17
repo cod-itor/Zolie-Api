@@ -18,6 +18,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import jakarta.servlet.http.HttpServletRequest;
+import com.example.zolieapi.service.EmailCodeService;
+import com.example.zolieapi.dto.response.EmailCodeSentResponse;
+import com.example.zolieapi.dto.request.EmailCodeConfirmRequest;
+import com.example.zolieapi.security.RequestOrigin;
 
 @RestController
 @RequestMapping("/me")
@@ -25,6 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
 
     private final AccountService accountService;
+    private final EmailCodeService emailCodeService;
     private final CurrentUser currentUser;
 
     @PostMapping("/sync")
@@ -63,5 +69,17 @@ public class AccountController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteAccount() {
         accountService.deleteAccount(currentUser.idAllowingSuspended());
+    }
+
+    @PostMapping("/email-verification")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public EmailCodeSentResponse sendVerificationCode(HttpServletRequest request) {
+        return emailCodeService.requestVerification(currentUser.principal(), RequestOrigin.of(request));
+    }
+
+    @PostMapping("/email-verification/confirm")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmVerificationCode(@Valid @RequestBody EmailCodeConfirmRequest body, HttpServletRequest request) {
+        emailCodeService.confirmVerification(currentUser.principal(), body.code(), RequestOrigin.of(request));
     }
 }

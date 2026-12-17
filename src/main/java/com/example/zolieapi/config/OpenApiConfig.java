@@ -21,7 +21,7 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI zolieOpenApi() {
         return new OpenAPI()
-                .info(new Info().title("Zolie API").version("v1"))
+                .info(new Info().title("Zolie API").version("v1").description("Click **Authorize** and enter `dev:<name>` to test."))
                 .components(new Components()
                         .addSecuritySchemes(BEARER, new SecurityScheme()
                                 .type(SecurityScheme.Type.HTTP)

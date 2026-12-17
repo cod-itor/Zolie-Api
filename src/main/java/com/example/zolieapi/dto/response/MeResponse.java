@@ -22,7 +22,7 @@ public record MeResponse(
         @Schema(allowableValues = {"active", "suspended"}) String status,
         Instant suspendedUntil,
         @Schema(allowableValues = {"teen", "adult"}) String ageGroup,
-        @Schema(description = "Only returned to the account owner. It cannot be changed.") LocalDate dateOfBirth,
+        LocalDate dateOfBirth,
         int followerCount,
         int followingCount,
         int postCount,

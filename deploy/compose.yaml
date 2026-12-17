@@ -66,6 +66,9 @@ services:
       DB_PASSWORD: ${DB_PASSWORD}
       DEV_AUTH_ENABLED: ${DEV_AUTH_ENABLED:-false}
       FIREBASE_CREDENTIALS_PATH: ${FIREBASE_CREDENTIALS_PATH:-}
+      FIREBASE_WEB_API_KEY: ${FIREBASE_WEB_API_KEY:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Zolie <no-reply@ditarector.tech>}
       STORAGE_ENDPOINT: http://storage:9000
       STORAGE_PUBLIC_ENDPOINT: https://${FILES_HOST}
       STORAGE_BUCKET: ${STORAGE_BUCKET:-zolie-media}
@@ -73,6 +76,8 @@ services:
       STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY}
       FORWARD_HEADERS: native
       SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+    volumes:
+      - ./secrets:/run/secrets:ro
 
   caddy:
     <<: *defaults

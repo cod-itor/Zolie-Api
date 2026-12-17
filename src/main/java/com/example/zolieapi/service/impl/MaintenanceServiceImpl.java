@@ -7,6 +7,7 @@ import com.example.zolieapi.model.StoryStickerResponse;
 import com.example.zolieapi.model.enums.NotificationTarget;
 import com.example.zolieapi.model.enums.NotificationType;
 import com.example.zolieapi.repository.ConversationRepository;
+import com.example.zolieapi.repository.EmailCodeRepository;
 import com.example.zolieapi.repository.IdempotencyKeyRepository;
 import com.example.zolieapi.repository.MediaAssetRepository;
 import com.example.zolieapi.repository.MediaAssetRepository.DeletionRow;
@@ -40,6 +41,7 @@ public class MaintenanceServiceImpl implements MaintenanceService {
     private static final int DELETION_BATCH = 20;
     private static final int MAX_ERROR_LENGTH = 500;
     private static final Duration IDEMPOTENCY_RETENTION = Duration.ofDays(2);
+    private static final Duration EMAIL_CODE_RETENTION = Duration.ofDays(1);
 
     private final StoryRepository storyRepository;
     private final UserNoteRepository userNoteRepository;
@@ -47,6 +49,7 @@ public class MaintenanceServiceImpl implements MaintenanceService {
     private final StoryStickerResponseRepository responseRepository;
     private final MediaAssetRepository mediaAssetRepository;
     private final IdempotencyKeyRepository idempotencyKeyRepository;
+    private final EmailCodeRepository emailCodeRepository;
     private final UserRepository userRepository;
     private final ConversationRepository conversationRepository;
     private final TransactionTemplate transactionTemplate;
@@ -164,6 +167,7 @@ public class MaintenanceServiceImpl implements MaintenanceService {
             return;
         }
         idempotencyKeyRepository.deleteOlderThan(Instant.now().minus(IDEMPOTENCY_RETENTION));
+        emailCodeRepository.deleteOlderThan(Instant.now().minus(EMAIL_CODE_RETENTION));
         mediaAssetRepository.deleteOldNotifications();
         conversationRepository.deleteEmptyGroups();
     }

@@ -13,6 +13,6 @@ public record NotificationPreferencesRequest(
         Boolean messages,
         Boolean storyInteractions,
         Boolean events,
-        @Schema(description = "Pause all push until this time. Send a past time to resume.") Instant pausedUntil
+        Instant pausedUntil
 ) {
 }

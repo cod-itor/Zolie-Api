@@ -22,6 +22,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmailIgnoreCase(String email);
 
+    Optional<User> findFirstByEmailIgnoreCase(String email);
+
     @Modifying
     @Query("update User u set u.followerCount = u.followerCount + :delta where u.id = :id")
     void addFollowerCount(UUID id, int delta);

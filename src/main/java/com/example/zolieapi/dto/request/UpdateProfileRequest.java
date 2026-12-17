@@ -17,7 +17,7 @@ public record UpdateProfileRequest(
         @Size(max = 80) String city,
         UUID avatarMediaId,
         UUID coverMediaId,
-        @Size(max = 6) @Schema(description = "Replaces Places I love (up to 6).") List<@NotNull UUID> favoritePlaceIds,
-        @Schema(description = "Not accepted. The date of birth is locked after sign-up.") LocalDate dateOfBirth
+        @Size(max = 6) List<@NotNull UUID> favoritePlaceIds,
+        LocalDate dateOfBirth
 ) {
 }

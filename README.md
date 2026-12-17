@@ -28,7 +28,7 @@ Uploads go to RustFS (the `storage` service): call `POST /media/upload-url`, sen
 `uploadUrl` with `PUT` and the same `Content-Type`, then call `POST /media/{id}/complete`.
 With `STORAGE_ENDPOINT` empty the API uses a fake storage and the `PUT` can be skipped.
 
-The names, descriptions, groups and order shown in Swagger all come from one file,
+The endpoint names, groups and order shown in Swagger come from one file,
 `src/main/resources/api-guide.yaml`. Add every new endpoint there; a test fails if one is missing.
 
 Live chat: connect a STOMP client to `ws://localhost:8080/ws` with the header `Authorization: Bearer <token>`.
@@ -60,6 +60,8 @@ job/            scheduled jobs
 | `STORAGE_PUBLIC_ENDPOINT` | Uploads from a phone | Address of the storage as the phone sees it. `http://10.0.2.2:9100` for the Android emulator |
 | `STORAGE_PUBLIC_BASE_URL` | Optional | Public address in front of the bucket, for permanent file links |
 | `STORAGE_REGION` | Optional | Defaults to `us-east-1` |
+| `FIREBASE_WEB_API_KEY` | Password login (`POST /auth/password-login`) | The `api_key` from the app's google-services.json |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Email codes (login, password reset, verification) | Resend API key and a sender on a domain verified in Resend. Empty means codes are not emailed |
 | `CORS_ALLOWED_ORIGINS` | Admin dashboard in a browser | Comma-separated origins |
 | `FORWARD_HEADERS` | Running behind Caddy, Nginx or Cloudflare | Set to `native` so rate limits see the real client address |
 | `SWAGGER_ENABLED` | Public servers | Set to `false` to hide Swagger UI |

@@ -7,9 +7,9 @@ import java.time.Instant;
 
 public record StickerRequest(
         @NotBlank @Schema(allowableValues = {"question", "emoji_slider", "countdown"}) String type,
-        @Size(max = 100) @Schema(description = "Question text or countdown title.") String prompt,
-        @Size(max = 16) @Schema(description = "Emoji for the slider.") String emoji,
-        @Schema(description = "When the countdown ends.") Instant endsAt,
+        @Size(max = 100) String prompt,
+        @Size(max = 16) String emoji,
+        Instant endsAt,
         @Schema(example = "0.5") Float x,
         @Schema(example = "0.5") Float y,
         Float scale,

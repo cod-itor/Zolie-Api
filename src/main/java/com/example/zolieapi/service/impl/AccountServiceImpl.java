@@ -8,7 +8,6 @@ import com.example.zolieapi.dto.request.UpdateProfileRequest;
 import com.example.zolieapi.dto.response.AvailabilityResponse;
 import com.example.zolieapi.dto.response.DatingSummaryResponse;
 import com.example.zolieapi.dto.response.MeResponse;
-import com.example.zolieapi.dto.response.ResolveLoginResponse;
 import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.exception.ErrorCode;
 import com.example.zolieapi.mapper.SettingsMapper;
@@ -28,6 +27,7 @@ import com.example.zolieapi.service.AccountService;
 import com.example.zolieapi.service.IdempotencyService;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.PlaceService;
+import com.example.zolieapi.security.SessionRevocations;
 import com.google.firebase.auth.AuthErrorCode;
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
@@ -59,7 +59,6 @@ public class AccountServiceImpl implements AccountService {
     private static final Duration DELETION_GRACE = Duration.ofDays(30);
     private static final Pattern WEBSITE = Pattern.compile("^(https?://)?[a-z0-9][a-z0-9.-]*\\.[a-z]{2,}(/[\\w\\-./?%&=#~+]*)?$", Pattern.CASE_INSENSITIVE);
     private static final String PHONE_EMAIL_DOMAIN = "@phone.zolie.app";
-    private static final String UNKNOWN_EMAIL_DOMAIN = "@login.zolie.app";
 
     private final UserRepository userRepository;
     private final NotificationPreferenceRepository preferenceRepository;
@@ -70,6 +69,7 @@ public class AccountServiceImpl implements AccountService {
     private final IdempotencyService idempotencyService;
     private final RateLimiter rateLimiter;
     private final ObjectProvider<FirebaseAuth> firebaseAuth;
+    private final SessionRevocations sessionRevocations;
 
     @Override
     @Transactional
@@ -201,6 +201,7 @@ public class AccountServiceImpl implements AccountService {
         }
         try {
             auth.revokeRefreshTokens(user.getFirebaseUid());
+            sessionRevocations.forget(user.getFirebaseUid());
         } catch (FirebaseAuthException e) {
             log.error("Could not revoke sessions: code={}", e.getAuthErrorCode());
             throw new ApiException(ErrorCode.INTERNAL_ERROR);
@@ -215,17 +216,6 @@ public class AccountServiceImpl implements AccountService {
         boolean available = USERNAME.matcher(normalized).matches() && !RESERVED_USERNAMES.contains(normalized)
                 && !userRepository.existsByUsername(normalized);
         return new AvailabilityResponse(normalized, available);
-    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public ResolveLoginResponse resolveLogin(String username, String clientAddress) {
-        rateLimiter.check("resolve-login", clientAddress, 10, Duration.ofMinutes(1));
-        String normalized = username.trim().toLowerCase();
-        String email = userRepository.findByUsername(normalized)
-                .map(User::getEmail)
-                .orElse(normalized.replaceAll("[^a-z0-9._]", "") + UNKNOWN_EMAIL_DOMAIN);
-        return new ResolveLoginResponse(email);
     }
 
     private String cleanWebsite(String websiteUrl) {

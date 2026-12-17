@@ -38,7 +38,6 @@ public class ConversationController {
     public CursorPage<ConversationResponse> list(
             @Parameter(schema = @Schema(allowableValues = {"inbox", "unread", "requests", "dating"}))
             @RequestParam(defaultValue = "inbox") String folder,
-            @Parameter(description = "Search chats by the other person's name")
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer limit) {

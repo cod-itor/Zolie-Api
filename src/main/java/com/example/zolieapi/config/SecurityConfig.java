@@ -30,7 +30,7 @@ public class SecurityConfig {
     private static final String API = WebConfig.API_PREFIX;
 
     private static final String[] PUBLIC_PATHS = {
-            "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/health", "/ws/**", "/error"
+            "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/actuator/health", "/ws/**", "/error", "/email/**"
     };
 
     private static final String[] GUEST_READ_PATHS = {
@@ -70,7 +70,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.GET, GUEST_READ_PATHS).permitAll()
-                        .requestMatchers(HttpMethod.POST, API + "/auth/resolve-login").permitAll()
+                        .requestMatchers(HttpMethod.POST, API + "/auth/password-login", API + "/auth/email-codes",
+                                API + "/auth/email-codes/login", API + "/auth/password-reset").permitAll()
                         .requestMatchers(API + "/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling

@@ -38,8 +38,7 @@ public class ReelController {
     @GetMapping("/reels/feed")
     @SecurityRequirements
     public CursorPage<ReelResponse> feed(
-            @Parameter(description = "Use 'following' for Reels from accounts I follow",
-                    schema = @Schema(allowableValues = {"for_you", "following"}))
+            @Parameter(schema = @Schema(allowableValues = {"for_you", "following"}))
             @RequestParam(required = false) String tab,
             @RequestParam(required = false) String cursor,
             @RequestParam(required = false) Integer limit) {

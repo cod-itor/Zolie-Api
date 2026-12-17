@@ -1,5 +1,6 @@
 package com.example.zolieapi.config;
 
+import com.google.api.client.http.javanet.NetHttpTransport;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
@@ -21,6 +22,7 @@ public class FirebaseConfig {
         try (InputStream credentials = new FileInputStream(properties.firebase().credentialsPath())) {
             FirebaseOptions options = FirebaseOptions.builder()
                     .setCredentials(GoogleCredentials.fromStream(credentials))
+                    .setHttpTransport(new NetHttpTransport())
                     .build();
             return FirebaseApp.getApps().isEmpty() ? FirebaseApp.initializeApp(options) : FirebaseApp.getInstance();
         }

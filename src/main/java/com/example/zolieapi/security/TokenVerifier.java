@@ -23,6 +23,7 @@ public class TokenVerifier {
 
     private final ZolieProperties properties;
     private final ObjectProvider<FirebaseAuth> firebaseAuth;
+    private final SessionRevocations sessionRevocations;
 
     @PostConstruct
     void warnAboutDevTokens() {
@@ -41,6 +42,7 @@ public class TokenVerifier {
         }
         FirebaseAuth auth = firebaseAuth.getIfAvailable();
         if (auth == null) {
+            log.warn("Token rejected: Firebase is not configured and the token is not a dev token");
             throw new ApiException(ErrorCode.INVALID_TOKEN);
         }
         return verifyFirebaseToken(auth, token);
@@ -58,9 +60,14 @@ public class TokenVerifier {
     private VerifiedToken verifyFirebaseToken(FirebaseAuth auth, String token) {
         try {
             FirebaseToken decoded = auth.verifyIdToken(token);
+            if (decoded.getClaims().get("iat") instanceof Number issuedAt
+                    && sessionRevocations.isRevoked(auth, decoded.getUid(), issuedAt.longValue())) {
+                throw new ApiException(ErrorCode.INVALID_TOKEN);
+            }
             boolean admin = Boolean.TRUE.equals(decoded.getClaims().get("admin"));
             return new VerifiedToken(decoded.getUid(), decoded.getEmail(), admin);
         } catch (FirebaseAuthException | IllegalArgumentException e) {
+            log.warn("Firebase token rejected: {} {}", e.getClass().getSimpleName(), e.getMessage());
             throw new ApiException(ErrorCode.INVALID_TOKEN);
         }
     }

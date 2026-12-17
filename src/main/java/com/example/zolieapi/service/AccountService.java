@@ -5,7 +5,6 @@ import com.example.zolieapi.dto.request.UpdateProfileRequest;
 import com.example.zolieapi.dto.response.AvailabilityResponse;
 import com.example.zolieapi.dto.response.DeletionResponse;
 import com.example.zolieapi.dto.response.MeResponse;
-import com.example.zolieapi.dto.response.ResolveLoginResponse;
 import com.example.zolieapi.security.AuthUser;
 import java.util.UUID;
 
@@ -27,5 +26,4 @@ public interface AccountService {
 
     AvailabilityResponse checkUsername(String username, String clientAddress);
 
-    ResolveLoginResponse resolveLogin(String username, String clientAddress);
 }

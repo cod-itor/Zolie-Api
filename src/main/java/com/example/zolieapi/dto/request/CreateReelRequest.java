@@ -12,7 +12,7 @@ public record CreateReelRequest(
         @Size(max = 9000) String caption,
         @Schema(allowableValues = {"public", "followers", "close_friends", "private"}) String visibility,
         UUID placeId,
-        @Schema(description = "Leave empty to create an original sound.") UUID soundId,
+        UUID soundId,
         Boolean commentsEnabled,
         @Size(max = 20) List<@NotNull UUID> taggedUserIds
 ) {

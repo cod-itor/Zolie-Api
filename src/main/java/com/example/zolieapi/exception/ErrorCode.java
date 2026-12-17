@@ -10,6 +10,7 @@ public enum ErrorCode {
     VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "The request is not valid."),
     AUTH_REQUIRED(HttpStatus.UNAUTHORIZED, "Sign in to continue."),
     INVALID_TOKEN(HttpStatus.UNAUTHORIZED, "The sign-in token is not valid or has expired."),
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "Wrong username, email or password."),
     FORBIDDEN(HttpStatus.FORBIDDEN, "You are not allowed to do this."),
     PROFILE_REQUIRED(HttpStatus.FORBIDDEN, "Finish sign-up with POST /me/sync first."),
     ACCOUNT_SUSPENDED(HttpStatus.FORBIDDEN, "This account is suspended."),
@@ -34,6 +35,11 @@ public enum ErrorCode {
     DAILY_PICKS_USED(HttpStatus.TOO_MANY_REQUESTS, "You used all of today's picks. New picks arrive tomorrow."),
     RATE_LIMITED(HttpStatus.TOO_MANY_REQUESTS, "Too many requests. Try again later."),
     STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "File storage is not available right now. Try again in a moment."),
+    INVALID_CODE(HttpStatus.UNPROCESSABLE_CONTENT, "This code is not right."),
+    CODE_EXPIRED(HttpStatus.UNPROCESSABLE_CONTENT, "This code has expired. Ask for a new one."),
+    TOO_MANY_ATTEMPTS(HttpStatus.TOO_MANY_REQUESTS, "Too many wrong codes. Ask for a new one."),
+    LOGIN_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "Login is not available right now. Try again in a moment."),
+    EMAIL_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "The email could not be sent right now. Try again in a moment."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "Something went wrong.");
 
     private final HttpStatus status;

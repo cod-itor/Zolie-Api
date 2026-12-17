@@ -8,6 +8,6 @@ import java.util.List;
 
 @Schema(example = "{\"answers\": [{\"promptId\": 1, \"answer\": \"Iced coffee at Toul Tom Poung market\"}]}")
 public record PromptAnswersRequest(
-        @NotNull @Size(max = 3) @Schema(description = "Up to 3 answers, in display order.") List<@NotNull @Valid PromptAnswerRequest> answers
+        @NotNull @Size(max = 3) List<@NotNull @Valid PromptAnswerRequest> answers
 ) {
 }

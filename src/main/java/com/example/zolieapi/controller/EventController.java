@@ -39,9 +39,7 @@ public class EventController {
     @GetMapping
     @SecurityRequirements
     public CursorPage<EventResponse> listUpcoming(
-            @Parameter(description = "Only events still running at or after this time. Defaults to now.")
             @RequestParam(required = false) Instant from,
-            @Parameter(description = "Only events starting before this time.")
             @RequestParam(required = false) Instant to,
             @RequestParam(required = false) UUID placeId,
             @Parameter(schema = @Schema(allowableValues = {"festival", "music", "food", "sports", "market", "community", "other"}))
