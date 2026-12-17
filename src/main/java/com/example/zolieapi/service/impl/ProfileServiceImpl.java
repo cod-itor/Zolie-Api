@@ -1,5 +1,6 @@
 package com.example.zolieapi.service.impl;
 
+import com.example.zolieapi.dto.response.MuteStateResponse;
 import com.example.zolieapi.dto.response.ProfileResponse;
 import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.mapper.UserMapper;
@@ -8,9 +9,11 @@ import com.example.zolieapi.model.enums.AccountStatus;
 import com.example.zolieapi.model.enums.AccountType;
 import com.example.zolieapi.model.id.BlockId;
 import com.example.zolieapi.model.id.CloseFriendId;
+import com.example.zolieapi.model.id.MuteId;
 import com.example.zolieapi.repository.BlockRepository;
 import com.example.zolieapi.repository.CloseFriendRepository;
 import com.example.zolieapi.repository.InsightRepository;
+import com.example.zolieapi.repository.MuteRepository;
 import com.example.zolieapi.repository.RestrictionRepository;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.security.ActivityTracker;
@@ -32,6 +35,7 @@ public class ProfileServiceImpl implements ProfileService {
     private static final int MUTUAL_PREVIEW = 2;
 
     private final RestrictionRepository restrictionRepository;
+    private final MuteRepository muteRepository;
     private final UserRepository userRepository;
     private final BlockRepository blockRepository;
     private final CloseFriendRepository closeFriendRepository;
@@ -66,6 +70,12 @@ public class ProfileServiceImpl implements ProfileService {
                 ? userRepository.findMutualFollowers(viewerId, user.getId(), MUTUAL_PREVIEW)
                 : List.of();
         long mutualCount = mutualsVisible ? userRepository.countMutualFollowers(viewerId, user.getId()) : 0;
+        boolean relationshipVisible = !isMe && !Viewer.isGuest(viewerId);
+        MuteStateResponse mute = relationshipVisible
+                ? muteRepository.findById(new MuteId(viewerId, user.getId()))
+                        .map(found -> new MuteStateResponse(found.isMutePosts(), found.isMuteStories(), found.isMuteNotes()))
+                        .orElse(null)
+                : null;
 
         return new ProfileResponse(
                 user.getId(),
@@ -93,7 +103,10 @@ public class ProfileServiceImpl implements ProfileService {
                 user.getCreatedAt(),
                 user.isVerified(),
                 !isMe && !Viewer.isGuest(viewerId)
-                        && closeFriendRepository.existsById(new CloseFriendId(viewerId, user.getId())));
+                        && closeFriendRepository.existsById(new CloseFriendId(viewerId, user.getId())),
+                relationshipVisible ? mute != null : null,
+                relationshipVisible ? restrictionRepository.isRestricted(viewerId, user.getId()) : null,
+                mute);
     }
 
     private boolean isOnline(UUID viewerId, User user) {

@@ -118,8 +118,10 @@ public class AccountController {
     @GetMapping("/login-activity")
     public CursorPage<LoginEventResponse> listLoginActivity(
             @RequestParam(required = false) String cursor,
-            @RequestParam(required = false) Integer limit) {
-        return loginActivityService.list(currentUser.idAllowingSuspended(), cursor, limit);
+            @RequestParam(required = false) Integer limit,
+            HttpServletRequest request) {
+        return loginActivityService.list(currentUser.idAllowingSuspended(), currentUser.principal().authTime(),
+                RequestOrigin.of(request), cursor, limit);
     }
 
     @PostMapping("/login-activity/{id}/not-me")

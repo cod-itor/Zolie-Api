@@ -7,6 +7,7 @@ import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 import jakarta.annotation.PostConstruct;
+import java.time.Instant;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -65,7 +66,10 @@ public class TokenVerifier {
                 throw new ApiException(ErrorCode.INVALID_TOKEN);
             }
             boolean admin = Boolean.TRUE.equals(decoded.getClaims().get("admin"));
-            return new VerifiedToken(decoded.getUid(), decoded.getEmail(), admin);
+            Instant authTime = decoded.getClaims().get("auth_time") instanceof Number seconds
+                    ? Instant.ofEpochSecond(seconds.longValue())
+                    : null;
+            return new VerifiedToken(decoded.getUid(), decoded.getEmail(), admin, authTime);
         } catch (FirebaseAuthException | IllegalArgumentException e) {
             log.warn("Firebase token rejected: {} {}", e.getClass().getSimpleName(), e.getMessage());
             throw new ApiException(ErrorCode.INVALID_TOKEN);

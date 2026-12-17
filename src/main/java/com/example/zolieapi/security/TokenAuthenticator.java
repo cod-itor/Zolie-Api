@@ -18,11 +18,13 @@ public class TokenAuthenticator {
         VerifiedToken verified = tokenVerifier.verify(token);
         User user = userRepository.findByFirebaseUid(verified.uid()).orElse(null);
         if (user == null) {
-            return new AuthUser(verified.uid(), verified.email(), verified.admin(), null, false);
+            return new AuthUser(verified.uid(), verified.email(), verified.admin(), null, false, false,
+                    verified.authTime());
         }
         boolean admin = verified.admin() || user.getRole() == UserRole.ADMIN;
         boolean suspended = user.getStatus() == AccountStatus.SUSPENDED;
         boolean deactivated = user.getStatus() == AccountStatus.DEACTIVATED;
-        return new AuthUser(verified.uid(), verified.email(), admin, user.getId(), suspended, deactivated);
+        return new AuthUser(verified.uid(), verified.email(), admin, user.getId(), suspended, deactivated,
+                verified.authTime());
     }
 }

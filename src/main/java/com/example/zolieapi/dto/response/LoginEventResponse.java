@@ -12,6 +12,7 @@ public record LoginEventResponse(
         @Schema(example = "IP 203.144.•.•") String network,
         boolean newDevice,
         boolean disowned,
-        Instant createdAt
+        Instant createdAt,
+        @Schema(description = "True for the sign-in of the session that made this request") boolean current
 ) {
 }

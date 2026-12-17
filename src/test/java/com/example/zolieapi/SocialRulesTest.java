@@ -3,6 +3,9 @@ package com.example.zolieapi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
+import com.example.zolieapi.model.enums.LoginMethod;
+import com.example.zolieapi.security.RequestOrigin;
+import com.example.zolieapi.service.LoginActivityService;
 import com.example.zolieapi.service.MaintenanceService;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
@@ -42,6 +45,9 @@ class SocialRulesTest {
 
     @Autowired
     private MaintenanceService maintenanceService;
+
+    @Autowired
+    private LoginActivityService loginActivityService;
 
     @AfterAll
     void deleteTestUsers() throws Exception {
@@ -269,6 +275,55 @@ class SocialRulesTest {
         assertThat(JsonPath.<Integer>read(body(vote), "$.options[1].voteCount")).isEqualTo(1);
         assertThat(status(call(fan, HttpMethod.POST, "/stories/" + storyId + "/stickers/" + stickerId + "/votes",
                 "{\"option\":0}"))).isEqualTo(409);
+    }
+
+    @Test
+    void profileShowsMyMuteAndRestrictOnlyToMe() throws Exception {
+        String me = name("pma");
+        String them = name("pmb");
+        signUp(me);
+        String themId = signUp(them);
+
+        String before = body(call(me, HttpMethod.GET, "/users/" + them, null));
+        assertThat(JsonPath.<Boolean>read(before, "$.isMutedByMe")).isFalse();
+        assertThat(JsonPath.<Boolean>read(before, "$.isRestrictedByMe")).isFalse();
+        assertThat(JsonPath.<Object>read(before, "$.mute")).isNull();
+
+        call(me, HttpMethod.PUT, "/users/" + themId + "/mute", "{\"stories\":true}");
+        call(me, HttpMethod.PUT, "/users/" + themId + "/restrict", null);
+        String after = body(call(me, HttpMethod.GET, "/users/" + them, null));
+        assertThat(JsonPath.<Boolean>read(after, "$.isMutedByMe")).isTrue();
+        assertThat(JsonPath.<Boolean>read(after, "$.mute.stories")).isTrue();
+        assertThat(JsonPath.<Boolean>read(after, "$.mute.posts")).isFalse();
+        assertThat(JsonPath.<Boolean>read(after, "$.isRestrictedByMe")).isTrue();
+
+        String theirView = body(call(them, HttpMethod.GET, "/users/" + me, null));
+        assertThat(JsonPath.<Boolean>read(theirView, "$.isMutedByMe")).isFalse();
+        assertThat(JsonPath.<Boolean>read(theirView, "$.isRestrictedByMe")).isFalse();
+        assertThat(JsonPath.<Object>read(body(call(me, HttpMethod.GET, "/users/" + me, null)), "$.isMutedByMe")).isNull();
+        assertThat(JsonPath.<Object>read(body(call(null, HttpMethod.GET, "/users/" + them, null)), "$.isRestrictedByMe"))
+                .isNull();
+    }
+
+    @Test
+    void loginActivityMarksOnlyTheSignInOfThisDevice() throws Exception {
+        String user = name("lga");
+        signUp(user);
+        String chrome = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 Chrome/131.0 Safari/537.36";
+        String firefox = "Mozilla/5.0 (Windows NT 10.0; rv:133.0) Gecko/20100101 Firefox/133.0";
+        loginActivityService.recordLogin("dev-" + user, LoginMethod.PASSWORD, new RequestOrigin("127.0.0.1", chrome));
+        loginActivityService.recordLogin("dev-" + user, LoginMethod.PASSWORD, new RequestOrigin("127.0.0.1", firefox));
+
+        String fromChrome = body(mockMvc.perform(request(HttpMethod.GET, API + "/me/login-activity")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer dev:" + user)
+                .header(HttpHeaders.USER_AGENT, chrome)).andReturn());
+        assertThat(JsonPath.<List<String>>read(fromChrome, "$.items[?(@.current == true)].deviceName"))
+                .containsExactly("Chrome on Mac");
+
+        String fromSafari = body(mockMvc.perform(request(HttpMethod.GET, API + "/me/login-activity")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer dev:" + user)
+                .header(HttpHeaders.USER_AGENT, "Mozilla/5.0 (iPhone) Safari/604.1")).andReturn());
+        assertThat(JsonPath.<List<Object>>read(fromSafari, "$.items[?(@.current == true)]")).isEmpty();
     }
 
     private List<String> feedPostIds(String user) throws Exception {

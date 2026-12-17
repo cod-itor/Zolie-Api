@@ -35,6 +35,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -48,6 +49,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class LoginActivityServiceImpl implements LoginActivityService {
 
     private static final Duration SAME_SIGN_IN = Duration.ofMinutes(15);
+    private static final Duration SIGN_IN_MATCH = Duration.ofMinutes(10);
     private static final Duration LINK_VALID_FOR = Duration.ofDays(7);
     private static final Duration ALERT_WINDOW = Duration.ofHours(1);
     private static final int MAX_ALERTS_PER_WINDOW = 3;
@@ -92,12 +94,36 @@ public class LoginActivityServiceImpl implements LoginActivityService {
 
     @Override
     @Transactional(readOnly = true)
-    public CursorPage<LoginEventResponse> list(UUID userId, String cursor, Integer limit) {
+    public CursorPage<LoginEventResponse> list(UUID userId, Instant authTime, RequestOrigin origin, String cursor,
+                                               Integer limit) {
         int size = CursorPage.limit(limit);
         Cursor from = Cursor.decode(cursor);
+        UUID currentId = currentEventId(userId, authTime, origin);
         return CursorPage.of(loginEventRepository.findPage(userId, from.time(), from.id(), size + 1), size,
                 event -> new Cursor(event.getCreatedAt(), event.getId()),
-                page -> page.stream().map(this::toResponse).toList());
+                page -> page.stream().map(event -> toResponse(event, event.getId().equals(currentId))).toList());
+    }
+
+    private UUID currentEventId(UUID userId, Instant authTime, RequestOrigin origin) {
+        if (authTime != null) {
+            Optional<LoginEvent> signIn = loginEventRepository.findSignInNear(userId, authTime,
+                    authTime.minus(SIGN_IN_MATCH), authTime.plus(SIGN_IN_MATCH));
+            if (signIn.isPresent()) {
+                return signIn.get().getId();
+            }
+        }
+        String platform = Devices.platform(origin.userAgent());
+        String network = Devices.network(origin.ip());
+        String deviceKey = hash(platform + "|" + Devices.label(origin.userAgent()).toLowerCase(Locale.ROOT));
+        return loginEventRepository
+                .findFirstByUserIdAndDeviceKeyAndNetworkAndDisownedAtIsNullOrderByCreatedAtDesc(userId, deviceKey, network)
+                .or(() -> loginEventRepository.findFirstByUserIdAndDeviceKeyAndDisownedAtIsNullOrderByCreatedAtDesc(
+                        userId, deviceKey))
+                .or(() -> loginEventRepository
+                        .findFirstByUserIdAndMethodAndPlatformAndNetworkAndDisownedAtIsNullOrderByCreatedAtDesc(
+                                userId, LoginMethod.DEVICE, platform, network))
+                .map(LoginEvent::getId)
+                .orElse(null);
     }
 
     @Override
@@ -192,10 +218,10 @@ public class LoginActivityServiceImpl implements LoginActivityService {
         return webUrl.replaceAll("/+$", "") + "/not-me?token=" + token;
     }
 
-    private LoginEventResponse toResponse(LoginEvent event) {
+    private LoginEventResponse toResponse(LoginEvent event, boolean current) {
         return new LoginEventResponse(event.getId(), Enums.value(event.getMethod()), event.getDeviceName(),
                 event.getPlatform(), event.getNetwork(), event.isNewDevice(), event.getDisownedAt() != null,
-                event.getCreatedAt());
+                event.getCreatedAt(), current);
     }
 
     private static String newToken() {
