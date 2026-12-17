@@ -74,6 +74,8 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.zolieapi.service.event.ConversationChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 
 @Service
 @RequiredArgsConstructor
@@ -107,6 +109,7 @@ public class DatingServiceImpl implements DatingService {
     private final MediaService mediaService;
     private final RateLimiter rateLimiter;
     private final DatingMapper datingMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -390,6 +393,9 @@ public class DatingServiceImpl implements DatingService {
         match.setStatus(MatchStatus.UNMATCHED);
         match.setEndedAt(Instant.now());
         match.setEndedBy(userId);
+        conversationRepository.findByMatchId(matchId).ifPresent(conversation -> eventPublisher.publishEvent(
+                new ConversationChangedEvent(conversation.getId(), List.of(match.getUserAId(), match.getUserBId()),
+                        ConversationChangedEvent.REMOVED)));
     }
 
     private void prepareAction(UUID userId, UUID toUserId) {
