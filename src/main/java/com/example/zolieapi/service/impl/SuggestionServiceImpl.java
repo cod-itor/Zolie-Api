@@ -15,13 +15,13 @@ import com.example.zolieapi.repository.InterestRepository;
 import com.example.zolieapi.repository.SuggestionRepository;
 import com.example.zolieapi.repository.SuggestionRepository.CreatorRow;
 import com.example.zolieapi.repository.SuggestionRepository.SourceRow;
+import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.service.SuggestionService;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +44,8 @@ public class SuggestionServiceImpl implements SuggestionService {
     private static final int POPULAR_IN_CITY = 5;
     private static final int POPULAR_ON_ZOLIE = 100;
     private static final double VERIFIED_BOOST = 0.3;
+    private static final String INTO = "Into ";
+    private static final String CITY_SEPARATOR = " · ";
 
     private static final String FOLLOWS_YOU = "follows_you";
     private static final String MUTUAL = "mutual";
@@ -55,6 +57,7 @@ public class SuggestionServiceImpl implements SuggestionService {
     private final DiscoveryRepository discoveryRepository;
     private final InterestRepository interestRepository;
     private final UserMapper userMapper;
+    private final UserRepository userRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -68,7 +71,7 @@ public class SuggestionServiceImpl implements SuggestionService {
                         followedBy(row.getLabel(), row.getTotal()), row.getLabel(), row.getTotal()));
         collect(candidates, suggestionRepository.findSharedInterests(viewerId, SOURCE_SIZE),
                 row -> new Candidate(row.getUserId(), 1.0 + 0.5 * row.getTotal(), INTEREST,
-                        "Likes " + row.getLabel().toLowerCase(Locale.ROOT), null, 0));
+                        INTO + row.getLabel(), null, 0));
         collect(candidates, suggestionRepository.findPopularInMyCity(viewerId, SOURCE_SIZE),
                 row -> new Candidate(row.getUserId(), 1.5, NEARBY,
                         (row.getTotal() >= POPULAR_IN_CITY ? "Popular in " : "Also in ") + row.getLabel(), null, 0));
@@ -80,9 +83,13 @@ public class SuggestionServiceImpl implements SuggestionService {
             return new SuggestionsResponse(List.of());
         }
         Map<UUID, User> users = suggestable(viewerId, candidates.keySet());
+        String myCity = myCity(viewerId);
         List<Candidate> ranked = candidates.values().stream()
                 .filter(candidate -> users.containsKey(candidate.userId))
                 .map(candidate -> users.get(candidate.userId).isVerified() ? candidate.boosted(VERIFIED_BOOST) : candidate)
+                .map(candidate -> INTEREST.equals(candidate.reason)
+                        ? candidate.labelled(withCity(candidate.reasonLabel, myCity, users.get(candidate.userId)))
+                        : candidate)
                 .sorted(Comparator.comparingDouble((Candidate candidate) -> -candidate.score)
                         .thenComparing(candidate -> -users.get(candidate.userId).getFollowerCount()))
                 .limit(size)
@@ -109,6 +116,7 @@ public class SuggestionServiceImpl implements SuggestionService {
         creators.forEach(row -> allIds.add(row.getUserId()));
         popular.forEach(row -> allIds.add(row.getUserId()));
         Map<UUID, User> users = allIds.isEmpty() ? Map.of() : suggestable(viewerId, allIds);
+        String myCity = myCity(viewerId);
 
         Set<UUID> used = new HashSet<>();
         List<SuggestionGroupResponse> groups = new ArrayList<>();
@@ -120,11 +128,11 @@ public class SuggestionServiceImpl implements SuggestionService {
             List<Candidate> picks = creators.stream()
                     .filter(row -> row.getInterestId().equals(interestId))
                     .map(CreatorRow::getUserId)
-                    .filter(id -> users.containsKey(id) && users.get(id).getAccountType() == AccountType.PUBLIC)
+                    .filter(users::containsKey)
                     .filter(used::add)
                     .limit(GROUP_SIZE)
                     .map(id -> new Candidate(id, 0, INTEREST,
-                            "Posts about " + interest.getNameEn().toLowerCase(Locale.ROOT), null, 0))
+                            withCity(INTO + interest.getNameEn(), myCity, users.get(id)), null, 0))
                     .toList();
             if (!picks.isEmpty()) {
                 groups.add(new SuggestionGroupResponse(
@@ -144,6 +152,18 @@ public class SuggestionServiceImpl implements SuggestionService {
                     toItems(viewerId, popularPicks, users)));
         }
         return new OnboardingSuggestionsResponse(groups);
+    }
+
+    private String myCity(UUID viewerId) {
+        return userRepository.findById(viewerId).map(User::getCity).map(String::trim)
+                .filter(city -> !city.isEmpty())
+                .orElse(null);
+    }
+
+    private String withCity(String label, String myCity, User user) {
+        String city = user.getCity() == null ? null : user.getCity().trim();
+        boolean sameCity = myCity != null && city != null && city.equalsIgnoreCase(myCity);
+        return sameCity && user.getAccountType() == AccountType.PUBLIC ? label + CITY_SEPARATOR + city : label;
     }
 
     private void collect(Map<UUID, Candidate> candidates, List<SourceRow> rows, Function<SourceRow, Candidate> toCandidate) {
@@ -174,6 +194,10 @@ public class SuggestionServiceImpl implements SuggestionService {
 
     private record Candidate(UUID userId, double score, String reason, String reasonLabel, String mutualName,
                              long mutualCount) {
+
+        Candidate labelled(String label) {
+            return new Candidate(userId, score, reason, label, mutualName, mutualCount);
+        }
 
         Candidate boosted(double extra) {
             return new Candidate(userId, score + extra, reason, reasonLabel, mutualName, mutualCount);

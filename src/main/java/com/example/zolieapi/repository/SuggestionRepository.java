@@ -11,6 +11,31 @@ public interface SuggestionRepository extends Repository<User, UUID> {
 
     String NOT_FOLLOWED_BY_ME = " not exists (select 1 from follows mf where mf.follower_id = :viewer and mf.followed_id = ";
 
+    String INTEREST_MATCHES = """
+             cross join lateral (
+                select x.id, cu.follower_count, cu.last_active_at from (
+                    (select ui.user_id as id from user_interests ui join users iu on iu.id = ui.user_id
+                     where ui.interest_id = m.interest_id and iu.id <> :viewer and iu.status = 'active'
+                       and iu.deleted_at is null and iu.account_type = 'public'
+                     order by iu.follower_count desc, iu.last_active_at desc nulls last, iu.id limit 40)
+                    union
+                    (select p.author_id from interest_hashtags ih join hashtags h on h.tag = ih.tag
+                     cross join lateral (select ph.post_id from post_hashtags ph where ph.hashtag_id = h.id
+                                         order by ph.created_at desc limit 40) tagged
+                     join posts p on p.id = tagged.post_id
+                     where ih.interest_id = m.interest_id and p.deleted_at is null and p.visibility = 'public')
+                    union
+                    (select r.author_id from interest_hashtags ih join hashtags h on h.tag = ih.tag
+                     cross join lateral (select rh.reel_id from reel_hashtags rh where rh.hashtag_id = h.id
+                                         order by rh.created_at desc limit 40) tagged
+                     join reels r on r.id = tagged.reel_id
+                     where ih.interest_id = m.interest_id and r.deleted_at is null and r.status = 'ready'
+                       and r.visibility = 'public')
+                ) x join users cu on cu.id = x.id
+                where cu.id <> :viewer and cu.status = 'active' and cu.deleted_at is null and cu.account_type = 'public'
+                order by cu.follower_count desc, cu.last_active_at desc nulls last, cu.id limit 40) c \
+            """;
+
     @Query(value = """
             select f.follower_id as userId, 1 as total, null as label from follows f
             where f.followed_id = :viewer and f.status = 'accepted' and
@@ -33,16 +58,13 @@ public interface SuggestionRepository extends Repository<User, UUID> {
     List<SourceRow> findFriendsOfFriends(UUID viewer, int limit);
 
     @Query(value = """
-            select c.id as userId, count(*) as total, (array_agg(i.name_en order by i.id))[1] as label
-            from user_interests mine
-            join interests i on i.id = mine.interest_id
-            cross join lateral (
-                select u.id from user_interests ui join users u on u.id = ui.user_id
-                where ui.interest_id = mine.interest_id and u.id <> :viewer and u.status = 'active'
-                  and u.deleted_at is null and u.last_active_at > now() - interval '30 days'
-                order by u.follower_count desc, u.id limit 40) c
-            where mine.user_id = :viewer
-            group by c.id order by count(*) desc, c.id limit :limit
+            select c.id as userId, count(*) as total, (array_agg(m.name_en order by m.interest_id))[1] as label
+            from (select ui.interest_id, i.name_en from user_interests ui join interests i on i.id = ui.interest_id
+                  where ui.user_id = :viewer) m
+            """ + INTEREST_MATCHES + """
+            group by c.id
+            order by count(*) desc, max(c.follower_count) desc, max(c.last_active_at) desc nulls last, c.id
+            limit :limit
             """, nativeQuery = true)
     List<SourceRow> findSharedInterests(UUID viewer, int limit);
 
@@ -64,24 +86,10 @@ public interface SuggestionRepository extends Repository<User, UUID> {
     List<SourceRow> findActiveCreators(UUID viewer, int limit);
 
     @Query(value = """
-            select x.interestId as interestId, x.userId as userId from (
-                select i.id as interestId, c.id as userId, c.weight as weight,
-                       row_number() over (partition by i.id order by c.weight desc, c.id) as position
-                from interests i
-                cross join lateral (
-                    select pick.id, max(pick.weight) as weight from (
-                        (select u.id, u.follower_count::float8 as weight
-                         from user_interests ui join users u on u.id = ui.user_id
-                         where ui.interest_id = i.id and u.post_count > 0
-                           and u.last_active_at > now() - interval '30 days'
-                         order by u.follower_count desc, u.id limit 20)
-                        union all
-                        (select s.author_id, sum(s.score) * 10 from post_scores s
-                         where s.is_public and s.interest_ids @> array[i.id]
-                         group by s.author_id order by sum(s.score) desc limit 20)
-                    ) pick group by pick.id) c
-                where i.id in (:interestIds) and c.id <> :viewer
-            ) x where x.position <= 20 order by x.interestId, x.position
+            select m.interest_id as interestId, c.id as userId
+            from (select i.id as interest_id from interests i where i.id in (:interestIds)) m
+            """ + INTEREST_MATCHES + """
+            order by m.interest_id, c.follower_count desc, c.last_active_at desc nulls last, c.id
             """, nativeQuery = true)
     List<CreatorRow> findCreatorsByInterest(UUID viewer, Collection<Integer> interestIds);
 

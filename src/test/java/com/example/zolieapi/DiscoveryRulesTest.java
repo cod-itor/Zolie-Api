@@ -112,6 +112,31 @@ class DiscoveryRulesTest {
     }
 
     @Test
+    void creatorSharingAnInterestIsSuggestedForThatInterestEvenWithoutPosts() throws Exception {
+        String newcomer = name("intn");
+        String creator = name("intc");
+        signUp(newcomer);
+        String creatorId = signUp(creator);
+        String food = interestId("Food");
+        call(creator, HttpMethod.PUT, "/me/interests",
+                "{\"interestIds\":[%s,%s,%s]}".formatted(food, interestId("Pets"), interestId("Gaming")));
+        call(creator, HttpMethod.PATCH, "/me", "{\"city\":\"Phnom Penh\"}");
+        call(newcomer, HttpMethod.PATCH, "/me", "{\"city\":\"phnom penh\"}");
+        call(newcomer, HttpMethod.PUT, "/me/interests",
+                "{\"interestIds\":[%s,%s,%s]}".formatted(food, interestId("Travel"), interestId("Coffee")));
+
+        MvcResult people = call(newcomer, HttpMethod.GET, "/users/suggested?limit=50", null);
+        MvcResult onboarding = call(newcomer, HttpMethod.GET, "/onboarding/suggested-follows", null);
+
+        String item = "[?(@.user.id == '" + creatorId + "')]";
+        assertThat(list(people, "$.items" + item + ".reason")).containsExactly("interest");
+        assertThat(list(people, "$.items" + item + ".reasonLabel")).containsExactly("Into Food · Phnom Penh");
+        String foodGroup = "$.groups[?(@.interest.id == " + food + ")].items" + item;
+        assertThat(list(onboarding, foodGroup + ".reason")).containsExactly("interest");
+        assertThat(list(onboarding, foodGroup + ".reasonLabel")).containsExactly("Into Food · Phnom Penh");
+    }
+
+    @Test
     void friendsOfFriendsAreSuggestedWithAReason() throws Exception {
         String viewer = name("sugv");
         String middle = name("sugm");
@@ -217,6 +242,12 @@ class DiscoveryRulesTest {
             }
         }
         return ids;
+    }
+
+    private String interestId(String nameEn) throws Exception {
+        List<Integer> ids = JsonPath.read(call(null, HttpMethod.GET, "/interests", null).getResponse()
+                .getContentAsString(StandardCharsets.UTF_8), "$[?(@.nameEn == '" + nameEn + "')].id");
+        return String.valueOf(ids.get(0));
     }
 
     private String publicPostAt(String placeId, String caption) {
