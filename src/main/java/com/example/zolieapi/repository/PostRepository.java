@@ -28,6 +28,9 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     @Query(value = "select p.*" + VISIBLE + " and p.id = :postId", nativeQuery = true)
     Optional<Post> findVisible(UUID postId, UUID viewer);
 
+    @Query(value = "select p.id" + VISIBLE + " and p.id in (:postIds)", nativeQuery = true)
+    List<UUID> findVisibleIds(Collection<UUID> postIds, UUID viewer);
+
     @Query(value = """
             select p.* from saved_posts s join posts p on p.id = s.post_id join users a on a.id = p.author_id
             where s.user_id = :viewer and p.deleted_at is null and

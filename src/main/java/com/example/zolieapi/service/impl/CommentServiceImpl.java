@@ -23,6 +23,8 @@ import com.example.zolieapi.service.CommentService;
 import com.example.zolieapi.service.MentionService;
 import com.example.zolieapi.service.NotificationService;
 import com.example.zolieapi.service.VisibilityService;
+import com.example.zolieapi.service.event.CommentCreatedEvent;
+import com.example.zolieapi.service.event.ContentStatsEvent;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -32,6 +34,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,6 +52,7 @@ public class CommentServiceImpl implements CommentService {
     private final VisibilityService visibilityService;
     private final RateLimiter rateLimiter;
     private final UserMapper userMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -90,6 +94,7 @@ public class CommentServiceImpl implements CommentService {
         Comment comment = save(userId, Comment.builder().postId(postId), request);
         postRepository.addCommentCount(postId, 1);
         notifyAndMention(userId, contentAuthorId, comment, NotificationTarget.POST, postId);
+        publishCreated(ContentStatsEvent.POST, postId, comment);
         return toResponses(userId, contentAuthorId, List.of(comment)).get(0);
     }
 
@@ -102,6 +107,7 @@ public class CommentServiceImpl implements CommentService {
         Comment comment = save(userId, Comment.builder().reelId(reelId), request);
         reelRepository.addCommentCount(reelId, 1);
         notifyAndMention(userId, contentAuthorId, comment, NotificationTarget.REEL, reelId);
+        publishCreated(ContentStatsEvent.REEL, reelId, comment);
         return toResponses(userId, contentAuthorId, List.of(comment)).get(0);
     }
 
@@ -115,8 +121,10 @@ public class CommentServiceImpl implements CommentService {
         int removed = commentRepository.softDeleteWithReplies(commentId);
         if (comment.getPostId() != null) {
             postRepository.addCommentCount(comment.getPostId(), -removed);
+            eventPublisher.publishEvent(new ContentStatsEvent(ContentStatsEvent.POST, comment.getPostId()));
         } else {
             reelRepository.addCommentCount(comment.getReelId(), -removed);
+            eventPublisher.publishEvent(new ContentStatsEvent(ContentStatsEvent.REEL, comment.getReelId()));
         }
     }
 
@@ -148,6 +156,12 @@ public class CommentServiceImpl implements CommentService {
                 ? postRepository.findVisible(comment.getPostId(), userId).isPresent()
                 : reelRepository.findVisible(comment.getReelId(), userId).isPresent();
         return new LikeResponse(false, null, visible ? commentRepository.findLikeCount(commentId) : 0);
+    }
+
+    private void publishCreated(String targetType, UUID targetId, Comment comment) {
+        eventPublisher.publishEvent(new CommentCreatedEvent(targetType, targetId, comment.getId(),
+                comment.getParentId(), comment.getAuthorId()));
+        eventPublisher.publishEvent(new ContentStatsEvent(targetType, targetId));
     }
 
     private void requireCommentsEnabled(boolean enabled) {

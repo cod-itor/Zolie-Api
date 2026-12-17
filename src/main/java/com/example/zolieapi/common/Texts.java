@@ -28,6 +28,13 @@ public class Texts {
         return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
+    public String preview(String text, int maxCodePoints) {
+        if (text == null || text.codePointCount(0, text.length()) <= maxCodePoints) {
+            return text;
+        }
+        return text.substring(0, text.offsetByCodePoints(0, maxCodePoints)) + "…";
+    }
+
     public String required(String text, int maxCodePoints, String field) {
         String cleaned = clean(text, maxCodePoints, field);
         if (cleaned == null) {

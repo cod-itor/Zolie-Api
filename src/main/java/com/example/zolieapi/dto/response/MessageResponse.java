@@ -18,6 +18,12 @@ public record MessageResponse(
         UUID sharedPostId,
         UUID sharedReelId,
         List<MessageReactionResponse> reactions,
-        Instant createdAt
+        Instant createdAt,
+        ReplyPreviewResponse replyTo,
+        boolean forwarded,
+        boolean edited,
+        Instant editedAt,
+        boolean removed,
+        LinkPreviewResponse linkPreview
 ) {
 }

@@ -10,6 +10,7 @@ public record SendMessageRequest(
         @Schema(example = "Hello!") String text,
         UUID mediaId,
         UUID sharedPostId,
-        UUID sharedReelId
+        UUID sharedReelId,
+        UUID replyToMessageId
 ) {
 }

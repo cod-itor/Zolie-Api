@@ -8,6 +8,7 @@ import jakarta.persistence.EmbeddedId;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Table;
 import java.time.Instant;
+import java.util.UUID;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Getter;
@@ -42,4 +43,10 @@ public class ConversationParticipant {
     @CreationTimestamp
     @Column(updatable = false)
     private Instant joinedAt;
+
+    private Instant pinnedAt;
+
+    private UUID lastReadMessageId;
+
+    private Instant deliveredAt;
 }

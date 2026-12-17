@@ -53,4 +53,20 @@ public class Message {
     private Instant createdAt;
 
     private Instant deletedAt;
+
+    private UUID replyToMessageId;
+
+    private Instant editedAt;
+
+    private Instant unsentAt;
+
+    private boolean forwarded;
+
+    private String linkUrl;
+
+    private String linkTitle;
+
+    private String linkDescription;
+
+    private String linkImageUrl;
 }

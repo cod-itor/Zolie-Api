@@ -1,5 +1,6 @@
 package com.example.zolieapi.controller;
 
+import com.example.zolieapi.dto.request.DeliveredRequest;
 import com.example.zolieapi.dto.request.ReadRequest;
 import com.example.zolieapi.dto.request.SendMessageRequest;
 import com.example.zolieapi.dto.request.TypingRequest;
@@ -57,6 +58,14 @@ public class ChatSocketController {
         UUID userId = userId(principal);
         if (rateLimiter.tryAcquire("read", userId + ":" + id, 2, Duration.ofSeconds(1))) {
             conversationService.markRead(userId, id, request.lastReadMessageId());
+        }
+    }
+
+    @MessageMapping("/conversations/{id}/delivered")
+    public void delivered(@DestinationVariable UUID id, @Payload DeliveredRequest request, Principal principal) {
+        UUID userId = userId(principal);
+        if (rateLimiter.tryAcquire("delivered", userId + ":" + id, 4, Duration.ofSeconds(1))) {
+            conversationService.markDelivered(userId, id, request == null ? null : request.lastMessageId());
         }
     }
 

@@ -39,6 +39,29 @@ public interface ConversationParticipantRepository extends JpaRepository<Convers
             """, nativeQuery = true)
     List<RecipientRow> findRecipients(UUID conversationId, UUID senderId, boolean includePending, Instant visibleFrom);
 
+    @Query(value = """
+            select distinct other.user_id from conversation_participants me
+            join conversations c on c.id = me.conversation_id and c.type <> 'group'
+            left join matches m on m.id = c.match_id
+            join conversation_participants other on other.conversation_id = c.id and other.user_id <> me.user_id
+            join users u on u.id = other.user_id
+            where me.user_id = :userId and me.state = 'inbox' and other.state = 'inbox'
+              and (c.match_id is null or m.status = 'active')
+              and (c.type = 'dating' or c.last_message_at is not null)
+              and u.status = 'active' and u.deleted_at is null and u.show_online_status
+              and not exists (select 1 from blocks b
+                  where (b.blocker_id = me.user_id and b.blocked_id = other.user_id)
+                     or (b.blocker_id = other.user_id and b.blocked_id = me.user_id))
+            """, nativeQuery = true)
+    List<UUID> findPresencePartners(UUID userId);
+
+    @Query("select p from ConversationParticipant p where p.id.conversationId in :conversationIds")
+    List<ConversationParticipant> findAllInConversations(Collection<UUID> conversationIds);
+
+    @Query(value = "select count(*) from conversation_participants where user_id = :userId and pinned_at is not null",
+            nativeQuery = true)
+    long countPinned(UUID userId);
+
     interface MemberCountRow {
 
         UUID getConversationId();

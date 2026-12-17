@@ -33,6 +33,10 @@ public interface PollOptionRepository extends JpaRepository<PollOption, UUID> {
             nativeQuery = true)
     boolean hasVoted(UUID postId, UUID userId);
 
+    @Query(value = "select distinct user_id from poll_votes where post_id = :postId and user_id in (:userIds)",
+            nativeQuery = true)
+    List<UUID> findVoters(UUID postId, Collection<UUID> userIds);
+
     @Query(value = "select 1 from (select pg_advisory_xact_lock(hashtextextended(:key, 0))) locked", nativeQuery = true)
     Integer lock(String key);
 

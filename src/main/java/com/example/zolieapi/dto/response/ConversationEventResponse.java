@@ -5,6 +5,6 @@ import java.util.UUID;
 
 public record ConversationEventResponse(
         UUID conversationId,
-        @Schema(allowableValues = {"created", "updated", "members_changed", "removed"}) String event
+        @Schema(allowableValues = {"created", "updated", "members_changed", "removed", "pinned", "unpinned"}) String event
 ) {
 }

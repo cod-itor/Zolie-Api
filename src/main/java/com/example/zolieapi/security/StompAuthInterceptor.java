@@ -31,7 +31,12 @@ public class StompAuthInterceptor implements ChannelInterceptor {
             "/user/queue/conversations",
             "/user/queue/typing",
             "/user/queue/notifications",
-            "/user/queue/errors");
+            "/user/queue/errors",
+            "/user/queue/feed",
+            "/user/queue/stories",
+            "/user/queue/posts",
+            "/user/queue/media",
+            "/user/queue/presence");
 
     private final TokenAuthenticator tokenAuthenticator;
     private final UserRepository userRepository;

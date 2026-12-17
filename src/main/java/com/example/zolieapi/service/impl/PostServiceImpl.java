@@ -45,6 +45,9 @@ import com.example.zolieapi.service.MentionService;
 import com.example.zolieapi.service.NotificationService;
 import com.example.zolieapi.service.PostService;
 import com.example.zolieapi.service.VisibilityService;
+import com.example.zolieapi.service.event.ContentStatsEvent;
+import com.example.zolieapi.service.event.PollVotedEvent;
+import com.example.zolieapi.service.event.PostFeedEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -52,6 +55,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -83,6 +87,7 @@ public class PostServiceImpl implements PostService {
     private final RateLimiter rateLimiter;
     private final PostMapper postMapper;
     private final UserMapper userMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -122,6 +127,9 @@ public class PostServiceImpl implements PostService {
         hashtagService.tagPost(post.getId(), caption);
         mentionService.mention(userId, caption, request.taggedUserIds(), NotificationTarget.POST, post.getId());
         idempotencyService.remember(userId, idempotencyKey, RESOURCE, post.getId());
+        if (post.getVisibility() != Visibility.PRIVATE) {
+            eventPublisher.publishEvent(new PostFeedEvent(PostFeedEvent.NEW_POST, post));
+        }
         return postMapper.toResponse(userId, post);
     }
 
@@ -168,10 +176,11 @@ public class PostServiceImpl implements PostService {
     @Override
     @Transactional
     public void delete(UUID userId, UUID postId) {
-        requireOwn(userId, postId);
+        Post post = requireOwn(userId, postId);
         if (postRepository.softDelete(postId) == 1) {
             postRepository.deleteMedia(postId);
             userRepository.addPostCount(userId, -1);
+            eventPublisher.publishEvent(new PostFeedEvent(PostFeedEvent.POST_REMOVED, post));
         }
     }
 
@@ -209,8 +218,10 @@ public class PostServiceImpl implements PostService {
         if (postRepository.insertLike(postId, userId, emoji) == 1) {
             postRepository.addLikeCount(postId, 1);
             notificationService.send(post.getAuthorId(), userId, NotificationType.POST_LIKE, NotificationTarget.POST, postId);
+            publishStats(postId);
         } else if (reaction != null && !reaction.isBlank()) {
             postRepository.updateReaction(postId, userId, emoji);
+            publishStats(postId);
         }
         String current = postRepository.findMyReactions(userId, Set.of(postId)).stream()
                 .map(ReactionRow::getReaction).findFirst().orElse(emoji);
@@ -225,6 +236,7 @@ public class PostServiceImpl implements PostService {
         }
         if (postRepository.deleteLike(postId, userId) == 1) {
             postRepository.addLikeCount(postId, -1);
+            publishStats(postId);
         }
         long likeCount = postRepository.findVisible(postId, userId)
                 .map(post -> visibleLikeCount(userId, post))
@@ -311,6 +323,7 @@ public class PostServiceImpl implements PostService {
             throw new ApiException(ErrorCode.ALREADY_VOTED);
         }
         pollOptionRepository.addVote(optionId);
+        eventPublisher.publishEvent(new PollVotedEvent(postId));
         List<PollOption> options = pollOptionRepository.findByPostIdInOrderByPostIdAscPositionAsc(Set.of(postId));
         List<UUID> voted = pollOptionRepository.findVotes(userId, Set.of(postId)).stream().map(VoteRow::getOptionId).toList();
         return postMapper.toPoll(post, options, voted, post.getAuthorId().equals(userId));
@@ -377,6 +390,10 @@ public class PostServiceImpl implements PostService {
         if (poll.endsAt() != null && !poll.endsAt().isAfter(Instant.now())) {
             throw ApiException.rule("The poll end time must be in the future.");
         }
+    }
+
+    private void publishStats(UUID postId) {
+        eventPublisher.publishEvent(new ContentStatsEvent(ContentStatsEvent.POST, postId));
     }
 
     private long visibleLikeCount(UUID viewerId, Post post) {

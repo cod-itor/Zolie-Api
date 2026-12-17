@@ -31,7 +31,37 @@ With `STORAGE_ENDPOINT` empty the API uses a fake storage and the `PUT` can be s
 The endpoint names, groups and order shown in Swagger come from one file,
 `src/main/resources/api-guide.yaml`. Add every new endpoint there; a test fails if one is missing.
 
-Live chat: connect a STOMP client to `ws://localhost:8080/ws` with the header `Authorization: Bearer <token>`.
+## Live events
+
+Connect a STOMP client to `ws://localhost:8080/ws` with the header `Authorization: Bearer <token>`, then subscribe
+to the queues you need. Only these `/user/queue/*` destinations can be subscribed; every event goes only to people
+allowed to see the item (private accounts, audiences, close friends and blocks in both directions are respected).
+
+| Queue | Events |
+|---|---|
+| `/user/queue/messages` | a new message (`MessageResponse`); `{"event":"message_updated","message":{...}}` after an edit or when a link preview arrives; `{"event":"message_removed","conversationId","messageId","forEveryone"}` after unsend (`true`) or delete for me (`false`, only to my own devices) |
+| `/user/queue/acks` | `{"clientMessageId","messageId","createdAt"}` after sending over the socket |
+| `/user/queue/receipts` | `{"conversationId","readerId","readUpTo","type":"read"}`; `{"type":"delivered","conversationId","userId","deliveredUpTo"}` (only when that person has read receipts on) |
+| `/user/queue/reactions` | `{"conversationId","messageId","userId","emoji"}` (`emoji` is null when removed) |
+| `/user/queue/conversations` | `{"conversationId","event"}` with `created`, `updated`, `members_changed`, `removed`, `pinned`, `unpinned` |
+| `/user/queue/typing` | `{"conversationId","userId","typing"}` |
+| `/user/queue/notifications` | `{"notification":{...},"unreadCount"}` |
+| `/user/queue/feed` | `{"type":"new_post","postId","authorId","createdAt"}` and `{"type":"post_removed","postId"}` to followers (public and followers posts) or close friends (close_friends posts); private posts send nothing |
+| `/user/queue/stories` | `{"type":"new_story","storyId","authorId"}` and `{"type":"story_removed","storyId","authorId"}` to followers (`everyone`) or close friends |
+| `/user/queue/posts` | for watched items: `{"type":"stats","targetType":"post"\|"reel","id","likeCount","commentCount","topReactions"}` (at most one per item every 500 ms), `{"type":"new_comment","targetType","id","commentId","parentId"}`, `{"type":"poll","postId","totalVotes","options":[{"id","voteCount","percent"}]}` |
+| `/user/queue/media` | `{"type":"reel_status","reelId","status":"ready"\|"failed"}` to the Reel's author |
+| `/user/queue/presence` | `{"type":"presence","userId","online","lastActiveAt"}` when a chat partner's first socket connects or last socket closes; both people must have "show online status" on |
+| `/user/queue/errors` | `{"status","code","message"}` when a socket command fails |
+
+Send to the server:
+
+| Destination | Body |
+|---|---|
+| `/app/conversations/{id}/messages` | same as `POST /conversations/{id}/messages` |
+| `/app/conversations/{id}/typing` | `{"typing":true}` |
+| `/app/conversations/{id}/read` | `{"lastReadMessageId"}` |
+| `/app/conversations/{id}/delivered` | `{"lastMessageId"}`, send it when the socket receives messages so the sender sees "delivered" |
+| `/app/watch` | `{"posts":[ids],"reels":[ids]}`, at most 50 in total; replaces this connection's previous list, `{}` clears it. Items you cannot see are ignored. Watches end when the connection closes or `/user/queue/posts` is unsubscribed. |
 
 ## Structure
 

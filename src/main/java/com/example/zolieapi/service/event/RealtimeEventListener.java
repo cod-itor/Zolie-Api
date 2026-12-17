@@ -4,6 +4,9 @@ import com.example.zolieapi.common.Enums;
 import com.example.zolieapi.config.AsyncConfig;
 import com.example.zolieapi.common.PushMessages;
 import com.example.zolieapi.dto.response.ConversationEventResponse;
+import com.example.zolieapi.dto.response.DeliveryReceiptResponse;
+import com.example.zolieapi.dto.response.MessageRemovedResponse;
+import com.example.zolieapi.dto.response.MessageUpdatedResponse;
 import com.example.zolieapi.dto.response.MessageReactionEventResponse;
 import com.example.zolieapi.dto.response.MessageResponse;
 import com.example.zolieapi.dto.response.NotificationPushResponse;
@@ -45,6 +48,10 @@ public class RealtimeEventListener {
     private static final String CONVERSATIONS_QUEUE = "/queue/conversations";
     private static final String NOTIFICATIONS_QUEUE = "/queue/notifications";
     private static final String NEW_MESSAGE = "new_message";
+    private static final String MESSAGE_UPDATED = "message_updated";
+    private static final String MESSAGE_REMOVED = "message_removed";
+    private static final String READ = "read";
+    private static final String DELIVERED = "delivered";
     private static final int MAX_PREVIEW = 80;
 
     private final SimpMessagingTemplate messagingTemplate;
@@ -97,7 +104,31 @@ public class RealtimeEventListener {
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void onConversationRead(ConversationReadEvent event) {
         ReadReceiptResponse response =
-                new ReadReceiptResponse(event.conversationId(), event.readerId(), event.readUpTo());
+                new ReadReceiptResponse(event.conversationId(), event.readerId(), event.readUpTo(), READ);
+        event.recipientIds().forEach(recipientId -> send(recipientId, RECEIPTS_QUEUE, response));
+    }
+
+    @Async(AsyncConfig.REALTIME_EXECUTOR)
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public void onMessageUpdated(MessageUpdatedEvent event) {
+        Message message = event.message();
+        MessageUpdatedResponse response = new MessageUpdatedResponse(MESSAGE_UPDATED, messageMapper.toResponse(message));
+        send(message.getSenderId(), MESSAGES_QUEUE, response);
+        event.recipientIds().forEach(recipientId -> send(recipientId, MESSAGES_QUEUE, response));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onMessageRemoved(MessageRemovedEvent event) {
+        MessageRemovedResponse response = new MessageRemovedResponse(MESSAGE_REMOVED, event.conversationId(),
+                event.messageId(), event.forEveryone());
+        event.recipientIds().forEach(recipientId -> send(recipientId, MESSAGES_QUEUE, response));
+    }
+
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
+    public void onMessageDelivered(MessageDeliveredEvent event) {
+        DeliveryReceiptResponse response = new DeliveryReceiptResponse(DELIVERED, event.conversationId(),
+                event.userId(), event.deliveredUpTo());
         event.recipientIds().forEach(recipientId -> send(recipientId, RECEIPTS_QUEUE, response));
     }
 

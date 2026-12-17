@@ -18,11 +18,15 @@ import com.example.zolieapi.repository.StoryRepository;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.ReportTargetService;
+import com.example.zolieapi.service.event.ContentStatsEvent;
+import com.example.zolieapi.service.event.PostFeedEvent;
+import com.example.zolieapi.service.event.StoryFeedEvent;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,6 +42,7 @@ public class ReportTargetServiceImpl implements ReportTargetService {
     private final MessageRepository messageRepository;
     private final ConversationParticipantRepository participantRepository;
     private final MediaService mediaService;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional(readOnly = true)
@@ -97,6 +102,7 @@ public class ReportTargetServiceImpl implements ReportTargetService {
             case STORY -> storyRepository.findById(targetId).ifPresent(story -> {
                 storyRepository.deleteQuietly(story.getId());
                 mediaService.deleteAll(Arrays.asList(story.getMediaId()));
+                eventPublisher.publishEvent(new StoryFeedEvent(StoryFeedEvent.STORY_REMOVED, story));
             });
             case MESSAGE -> messageRepository.findById(targetId).ifPresent(message -> message.setDeletedAt(Instant.now()));
         }
@@ -106,6 +112,7 @@ public class ReportTargetServiceImpl implements ReportTargetService {
         if (postRepository.softDelete(post.getId()) == 1) {
             postRepository.deleteMedia(post.getId());
             userRepository.addPostCount(post.getAuthorId(), -1);
+            eventPublisher.publishEvent(new PostFeedEvent(PostFeedEvent.POST_REMOVED, post));
         }
     }
 
@@ -118,8 +125,10 @@ public class ReportTargetServiceImpl implements ReportTargetService {
         int removed = commentRepository.softDeleteWithReplies(comment.getId());
         if (comment.getPostId() != null) {
             postRepository.addCommentCount(comment.getPostId(), -removed);
+            eventPublisher.publishEvent(new ContentStatsEvent(ContentStatsEvent.POST, comment.getPostId()));
         } else {
             reelRepository.addCommentCount(comment.getReelId(), -removed);
+            eventPublisher.publishEvent(new ContentStatsEvent(ContentStatsEvent.REEL, comment.getReelId()));
         }
     }
 }

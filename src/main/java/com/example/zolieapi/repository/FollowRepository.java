@@ -2,6 +2,7 @@ package com.example.zolieapi.repository;
 
 import com.example.zolieapi.model.Follow;
 import com.example.zolieapi.model.id.FollowId;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -44,4 +45,14 @@ public interface FollowRepository extends JpaRepository<Follow, FollowId> {
             where followed_id = :userId and status = 'pending'
             """, nativeQuery = true)
     int acceptAllPending(UUID userId);
+
+    @Query(value = """
+            select f.follower_id from follows f join users u on u.id = f.follower_id
+            where f.followed_id = :authorId and f.status = 'accepted'
+              and u.status = 'active' and u.deleted_at is null
+              and not exists (select 1 from blocks b
+                  where (b.blocker_id = :authorId and b.blocked_id = f.follower_id)
+                     or (b.blocker_id = f.follower_id and b.blocked_id = :authorId))
+            """, nativeQuery = true)
+    List<UUID> findLiveAudience(UUID authorId);
 }

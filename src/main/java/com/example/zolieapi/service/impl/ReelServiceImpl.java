@@ -37,7 +37,9 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import com.example.zolieapi.service.event.ContentStatsEvent;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -48,6 +50,7 @@ public class ReelServiceImpl implements ReelService {
     private static final String RESOURCE = "reel";
     private static final String FOLLOWING_TAB = "following";
     private static final int MAX_CAPTION = 2200;
+    private static final int MIN_REEL_MS = 1_000;
     private static final int MAX_REEL_MS = 90_000;
     private static final int MAX_VIEWS_PER_BATCH = 50;
     private static final long MIN_WATCHED_MS = 1000;
@@ -63,6 +66,7 @@ public class ReelServiceImpl implements ReelService {
     private final IdempotencyService idempotencyService;
     private final RateLimiter rateLimiter;
     private final ReelMapper reelMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -72,24 +76,25 @@ public class ReelServiceImpl implements ReelService {
             return get(userId, existing.get());
         }
         MediaAsset video = mediaService.requireUsable(userId, request.videoMediaId(), MediaPurpose.REEL);
-        if (video.getDurationMs() == null || video.getDurationMs() > MAX_REEL_MS) {
-            throw ApiException.rule("Reels can be at most 90 seconds long.");
-        }
+        int lengthMs = keptLength(video.getDurationMs(), request);
         String caption = Texts.clean(request.caption(), MAX_CAPTION, "caption");
         rateLimiter.check("reel", userId, 20, Duration.ofHours(1));
         Reel reel = reelRepository.save(Reel.builder()
                 .authorId(userId)
                 .videoId(video.getId())
                 .caption(caption)
-                .durationMs(video.getDurationMs())
+                .durationMs(lengthMs)
                 .placeId(requirePlace(request.placeId()))
                 .soundId(request.soundId() == null
-                        ? soundService.createOriginal(userId, video.getDurationMs())
+                        ? soundService.createOriginal(userId, lengthMs)
                         : soundService.use(request.soundId()))
                 .commentsEnabled(!Boolean.FALSE.equals(request.commentsEnabled()))
                 .visibility(request.visibility() == null
                         ? Visibility.PUBLIC
                         : Enums.parse(Visibility.class, request.visibility(), "visibility"))
+                .trimStartMs(request.trimStartMs())
+                .trimEndMs(request.trimEndMs())
+                .coverTimeMs(request.coverTimeMs())
                 .build());
         hashtagService.tagReel(reel.getId(), caption);
         mentionService.mention(userId, caption, request.taggedUserIds(), NotificationTarget.REEL, reel.getId());
@@ -159,8 +164,10 @@ public class ReelServiceImpl implements ReelService {
         if (reelRepository.insertLike(reelId, userId, emoji) == 1) {
             reelRepository.addLikeCount(reelId, 1);
             notificationService.send(reel.getAuthorId(), userId, NotificationType.REEL_LIKE, NotificationTarget.REEL, reelId);
+            publishStats(reelId);
         } else if (reaction != null && !reaction.isBlank()) {
             reelRepository.updateReaction(reelId, userId, emoji);
+            publishStats(reelId);
         }
         String current = reelRepository.findMyReactions(userId, List.of(reelId)).stream()
                 .map(ReactionRow::getReaction).findFirst().orElse(emoji);
@@ -175,6 +182,7 @@ public class ReelServiceImpl implements ReelService {
         }
         if (reelRepository.deleteLike(reelId, userId) == 1) {
             reelRepository.addLikeCount(reelId, -1);
+            publishStats(reelId);
         }
         boolean visible = reelRepository.findVisible(reelId, userId).isPresent();
         return new LikeResponse(false, null, visible ? reelRepository.findLikeCount(reelId) : 0);
@@ -218,6 +226,33 @@ public class ReelServiceImpl implements ReelService {
                         .filter(reel -> reel.getStatus() == ReelStatus.READY)
                         .isPresent())
                 .forEach(reelRepository::addView);
+    }
+
+    private int keptLength(Integer durationMs, CreateReelRequest request) {
+        if (durationMs == null || durationMs <= 0) {
+            throw ApiException.rule("The video length is unknown.");
+        }
+        int start = request.trimStartMs() == null ? 0 : request.trimStartMs();
+        int end = request.trimEndMs() == null ? durationMs : request.trimEndMs();
+        if (end <= start) {
+            throw ApiException.rule("trimEndMs must be after trimStartMs.");
+        }
+        if (end > durationMs) {
+            throw ApiException.rule("trimEndMs is past the end of the video.");
+        }
+        int length = end - start;
+        if (length < MIN_REEL_MS || length > MAX_REEL_MS) {
+            throw ApiException.rule("A Reel must be 1 to 90 seconds long. Trim the video to fit.");
+        }
+        Integer cover = request.coverTimeMs();
+        if (cover != null && (cover < start || cover > end)) {
+            throw ApiException.rule("coverTimeMs must be inside the kept part of the video.");
+        }
+        return length;
+    }
+
+    private void publishStats(UUID reelId) {
+        eventPublisher.publishEvent(new ContentStatsEvent(ContentStatsEvent.REEL, reelId));
     }
 
     private UUID requirePlace(UUID placeId) {

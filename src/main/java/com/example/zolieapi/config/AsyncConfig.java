@@ -1,6 +1,7 @@
 package com.example.zolieapi.config;
 
 import java.util.concurrent.Executor;
+import java.util.concurrent.ThreadPoolExecutor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.TaskScheduler;
@@ -13,6 +14,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 public class AsyncConfig {
 
     public static final String REALTIME_EXECUTOR = "realtimeExecutor";
+    public static final String LINK_PREVIEW_EXECUTOR = "linkPreviewExecutor";
 
     @Bean(REALTIME_EXECUTOR)
     public Executor realtimeExecutor() {
@@ -22,6 +24,18 @@ public class AsyncConfig {
         executor.setQueueCapacity(5000);
         executor.setThreadNamePrefix("realtime-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.initialize();
+        return executor;
+    }
+
+    @Bean(LINK_PREVIEW_EXECUTOR)
+    public Executor linkPreviewExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("link-preview-");
+        executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
         executor.initialize();
         return executor;
     }

@@ -3,6 +3,7 @@ package com.example.zolieapi.service;
 import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.dto.request.SendMessageRequest;
 import com.example.zolieapi.dto.response.ConversationResponse;
+import com.example.zolieapi.dto.response.CountResponse;
 import com.example.zolieapi.dto.response.MessageResponse;
 import com.example.zolieapi.dto.response.ReadReceiptResponse;
 import com.example.zolieapi.model.Message;
@@ -45,4 +46,18 @@ public interface ConversationService {
     void addIntro(UUID conversationId, UUID senderId, String text);
 
     void postSystemMessage(UUID conversationId, UUID actorId, String text);
+
+    MessageResponse edit(UUID userId, UUID messageId, String text);
+
+    void deleteMessage(UUID userId, UUID messageId, String scope);
+
+    List<MessageResponse> forward(UUID userId, UUID messageId, List<UUID> conversationIds);
+
+    void setPinned(UUID userId, UUID conversationId, boolean pinned);
+
+    CursorPage<MessageResponse> search(UUID userId, UUID conversationId, String query, String cursor, Integer limit);
+
+    CountResponse countUnreadConversations(UUID userId);
+
+    void markDelivered(UUID userId, UUID conversationId, UUID lastMessageId);
 }

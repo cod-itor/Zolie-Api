@@ -46,11 +46,26 @@ public interface ConversationRepository extends JpaRepository<Conversation, UUID
               and (cast(:pattern as text) is null or c.title ilike :pattern escape '\\' or exists (select 1 from users ou
                   where ou.id = case when c.user_a_id = :userId then c.user_b_id else c.user_a_id end
                     and (ou.username ilike :pattern escape '\\' or ou.display_name ilike :pattern escape '\\')))
+              and (not :excludePinned or cp.pinned_at is null)
               and (coalesce(c.last_message_at, c.created_at), c.id) < (:time, :id)
             order by coalesce(c.last_message_at, c.created_at) desc, c.id desc
             limit :limit
             """, nativeQuery = true)
-    List<Conversation> findForUser(UUID userId, String folder, String pattern, Instant time, UUID id, int limit);
+    List<Conversation> findForUser(UUID userId, String folder, String pattern, boolean excludePinned, Instant time,
+                                   UUID id, int limit);
+
+    @Query(value = """
+            select c.* from conversations c
+            join conversation_participants cp on cp.conversation_id = c.id and cp.user_id = :userId
+            where cp.pinned_at is not null and cp.state = 'inbox' and c.type in ('regular', 'group')
+              and c.last_message_at is not null
+              and (cp.cleared_at is null or c.last_message_at > cp.cleared_at)
+              and not exists (select 1 from blocks b
+                  where (b.blocker_id = c.user_a_id and b.blocked_id = c.user_b_id)
+                     or (b.blocker_id = c.user_b_id and b.blocked_id = c.user_a_id))
+            order by cp.pinned_at desc
+            """, nativeQuery = true)
+    List<Conversation> findPinned(UUID userId);
 
     @Modifying
     @Query(value = """

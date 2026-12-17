@@ -49,6 +49,7 @@ import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.NotificationService;
 import com.example.zolieapi.service.StoryService;
 import com.example.zolieapi.service.VisibilityService;
+import com.example.zolieapi.service.event.StoryFeedEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Arrays;
@@ -63,6 +64,7 @@ import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -92,6 +94,7 @@ public class StoryServiceImpl implements StoryService {
     private final RateLimiter rateLimiter;
     private final UserMapper userMapper;
     private final MessageMapper messageMapper;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -130,6 +133,7 @@ public class StoryServiceImpl implements StoryService {
                 .build());
         stickers.forEach(sticker -> stickerRepository.save(toSticker(story.getId(), sticker)));
         idempotencyService.remember(userId, idempotencyKey, RESOURCE, story.getId());
+        eventPublisher.publishEvent(new StoryFeedEvent(StoryFeedEvent.NEW_STORY, story));
         return toResponses(userId, List.of(story)).get(0);
     }
 
@@ -139,6 +143,7 @@ public class StoryServiceImpl implements StoryService {
         Story story = requireOwn(userId, storyId);
         storyRepository.deleteQuietly(storyId);
         mediaService.deleteAll(Arrays.asList(story.getMediaId()));
+        eventPublisher.publishEvent(new StoryFeedEvent(StoryFeedEvent.STORY_REMOVED, story));
     }
 
     @Override

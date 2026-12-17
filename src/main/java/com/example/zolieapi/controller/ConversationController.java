@@ -5,6 +5,7 @@ import com.example.zolieapi.dto.request.OpenConversationRequest;
 import com.example.zolieapi.dto.request.ReadRequest;
 import com.example.zolieapi.dto.request.SendMessageRequest;
 import com.example.zolieapi.dto.response.ConversationResponse;
+import com.example.zolieapi.dto.response.CountResponse;
 import com.example.zolieapi.dto.response.MessageResponse;
 import com.example.zolieapi.dto.response.ReadReceiptResponse;
 import com.example.zolieapi.security.CurrentUser;
@@ -47,6 +48,30 @@ public class ConversationController {
     @PostMapping
     public ConversationResponse open(@Valid @RequestBody OpenConversationRequest request) {
         return conversationService.open(currentUser.id(), request.userId());
+    }
+
+    @GetMapping("/unread-count")
+    public CountResponse unreadCount() {
+        return conversationService.countUnreadConversations(currentUser.id());
+    }
+
+    @GetMapping("/{id}/messages/search")
+    public CursorPage<MessageResponse> searchMessages(@PathVariable UUID id, @RequestParam String q,
+                                                      @RequestParam(required = false) String cursor,
+                                                      @RequestParam(required = false) Integer limit) {
+        return conversationService.search(currentUser.id(), id, q, cursor, limit);
+    }
+
+    @PutMapping("/{id}/pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void pin(@PathVariable UUID id) {
+        conversationService.setPinned(currentUser.id(), id, true);
+    }
+
+    @DeleteMapping("/{id}/pin")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void unpin(@PathVariable UUID id) {
+        conversationService.setPinned(currentUser.id(), id, false);
     }
 
     @GetMapping("/{id}")

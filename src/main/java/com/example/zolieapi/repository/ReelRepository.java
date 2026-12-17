@@ -34,6 +34,15 @@ public interface ReelRepository extends JpaRepository<Reel, UUID> {
     @Query(value = "select r.*" + VISIBLE + " and r.id = :reelId", nativeQuery = true)
     Optional<Reel> findVisible(UUID reelId, UUID viewer);
 
+    @Query(value = "select r.id" + VISIBLE + " and r.id in (:reelIds)", nativeQuery = true)
+    List<UUID> findVisibleIds(Collection<UUID> reelIds, UUID viewer);
+
+    @Query(value = """
+            select reel_id as contentId, reaction as reaction, count(*) as total from reel_likes
+            where reel_id in (:reelIds) group by reel_id, reaction order by reel_id, count(*) desc
+            """, nativeQuery = true)
+    List<PostRepository.ReactionCountRow> countReactions(Collection<UUID> reelIds);
+
     @Query(value = """
             select r.* from saved_reels s join reels r on r.id = s.reel_id join users a on a.id = r.author_id
             where s.user_id = :viewer and r.deleted_at is null and r.status = 'ready' and

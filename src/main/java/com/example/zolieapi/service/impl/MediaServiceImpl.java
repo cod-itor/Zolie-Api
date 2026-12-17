@@ -38,7 +38,7 @@ public class MediaServiceImpl implements MediaService {
     private static final long MAX_IMAGE_BYTES = 10L * 1024 * 1024;
     private static final long MAX_AUDIO_BYTES = 20L * 1024 * 1024;
     private static final long MAX_VIDEO_BYTES = 100L * 1024 * 1024;
-    private static final int MAX_REEL_MS = 90_000;
+    private static final int MAX_REEL_SOURCE_MS = 600_000;
 
     private static final Map<MediaKind, Map<String, String>> EXTENSIONS = Map.of(
             MediaKind.IMAGE, Map.of("image/jpeg", "jpg", "image/png", "png", "image/webp", "webp"),
@@ -211,8 +211,8 @@ public class MediaServiceImpl implements MediaService {
         if (kind != MediaKind.IMAGE && (request.durationMs() == null || request.durationMs() <= 0)) {
             throw ApiException.invalid("durationMs is required for video and audio");
         }
-        if (purpose == MediaPurpose.REEL && request.durationMs() > MAX_REEL_MS) {
-            throw ApiException.rule("Reels can be at most 90 seconds long.");
+        if (purpose == MediaPurpose.REEL && request.durationMs() > MAX_REEL_SOURCE_MS) {
+            throw ApiException.rule("A Reel video can be at most 10 minutes long before trimming.");
         }
         return extension;
     }

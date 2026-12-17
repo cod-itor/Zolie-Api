@@ -9,4 +9,6 @@ public record ConversationChangedEvent(UUID conversationId, List<UUID> recipient
     public static final String UPDATED = "updated";
     public static final String MEMBERS_CHANGED = "members_changed";
     public static final String REMOVED = "removed";
+    public static final String PINNED = "pinned";
+    public static final String UNPINNED = "unpinned";
 }

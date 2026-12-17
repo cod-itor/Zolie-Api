@@ -147,6 +147,9 @@ Chats:
   PUT /conversations/{id}/mute: Mute a chat
   DELETE /conversations/{id}/mute: Unmute a chat
   GET /conversations/{id}/media: List photos and voice notes in a chat
+  PUT /conversations/{id}/pin: Pin a chat
+  DELETE /conversations/{id}/pin: Unpin a chat
+  GET /conversations/unread-count: Count chats with unread messages
 
 Messages:
   GET /conversations/{id}/messages: Load messages
@@ -154,6 +157,11 @@ Messages:
   POST /conversations/{id}/read: Mark a chat as read
   PUT /messages/{id}/reaction: React to a message
   DELETE /messages/{id}/reaction: Remove my reaction
+  PATCH /messages/{id}: Edit my message
+  DELETE /messages/{id}: Unsend a message or delete it for me
+  POST /messages/{id}/forward: Forward a message
+  GET /conversations/{id}/messages/search: Search inside a chat
+  GET /messages/search: Search my chats
 
 Group Chats:
   POST /conversations/groups: Create a group chat

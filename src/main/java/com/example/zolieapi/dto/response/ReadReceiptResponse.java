@@ -6,6 +6,7 @@ import java.util.UUID;
 public record ReadReceiptResponse(
         UUID conversationId,
         UUID readerId,
-        Instant readUpTo
+        Instant readUpTo,
+        String type
 ) {
 }

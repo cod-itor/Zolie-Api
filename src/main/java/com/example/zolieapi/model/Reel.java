@@ -72,4 +72,10 @@ public class Reel {
     private UUID placeId;
 
     private UUID soundId;
+
+    private Integer trimStartMs;
+
+    private Integer trimEndMs;
+
+    private Integer coverTimeMs;
 }

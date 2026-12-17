@@ -8,8 +8,10 @@ import com.example.zolieapi.common.Reactions;
 import com.example.zolieapi.common.Texts;
 import com.example.zolieapi.dto.request.SendMessageRequest;
 import com.example.zolieapi.dto.response.ConversationResponse;
+import com.example.zolieapi.dto.response.CountResponse;
 import com.example.zolieapi.dto.response.MessageResponse;
 import com.example.zolieapi.dto.response.ReadReceiptResponse;
+import com.example.zolieapi.dto.response.ReadStateResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
 import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.exception.ErrorCode;
@@ -41,14 +43,22 @@ import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.security.ActivityTracker;
 import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.ConversationService;
+import com.example.zolieapi.service.LinkPreviewService;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.VisibilityService;
+import com.example.zolieapi.service.event.ConversationChangedEvent;
 import com.example.zolieapi.service.event.ConversationReadEvent;
+import com.example.zolieapi.service.event.LinkPreviewRequestedEvent;
+import com.example.zolieapi.service.event.MessageDeliveredEvent;
+import com.example.zolieapi.service.event.MessageRemovedEvent;
 import com.example.zolieapi.service.event.MessageReactionEvent;
 import com.example.zolieapi.service.event.MessageSentEvent;
+import com.example.zolieapi.service.event.MessageUpdatedEvent;
 import jakarta.persistence.EntityManager;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -71,6 +81,15 @@ public class ConversationServiceImpl implements ConversationService {
     private static final int MAX_TEXT = 2000;
     private static final int DEFAULT_MESSAGE_PAGE = 30;
     private static final Instant FAR_FUTURE = Instant.parse("9999-01-01T00:00:00Z");
+    private static final Duration EDIT_WINDOW = Duration.ofMinutes(15);
+    private static final Duration UNSEND_WINDOW = Duration.ofHours(1);
+    private static final int MAX_PINNED = 5;
+    private static final int MAX_FORWARD = 5;
+    private static final int MIN_SEARCH = 2;
+    private static final Set<MessageType> FORWARDABLE = Set.of(MessageType.TEXT, MessageType.IMAGE, MessageType.VOICE,
+            MessageType.POST_SHARE, MessageType.REEL_SHARE);
+    private static final Set<MessageType> UNSENDABLE = Set.of(MessageType.TEXT, MessageType.IMAGE, MessageType.VOICE,
+            MessageType.POST_SHARE, MessageType.REEL_SHARE, MessageType.STORY_REPLY);
 
     private final ConversationRepository conversationRepository;
     private final ConversationParticipantRepository participantRepository;
@@ -87,6 +106,7 @@ public class ConversationServiceImpl implements ConversationService {
     private final MessageMapper messageMapper;
     private final UserMapper userMapper;
     private final EntityManager entityManager;
+    private final LinkPreviewService linkPreviewService;
 
     @Override
     @Transactional(readOnly = true)
@@ -100,11 +120,22 @@ public class ConversationServiceImpl implements ConversationService {
         Cursor from = Cursor.decode(cursor);
         String text = Texts.clean(query, MAX_QUERY, "q");
         String pattern = text == null ? null : Texts.likePattern(text);
-        List<Conversation> conversations =
-                conversationRepository.findForUser(userId, normalized, pattern, from.time(), from.id(), size + 1);
-        return CursorPage.of(conversations, size,
+        boolean pinnedFirst = "inbox".equals(normalized) && pattern == null;
+        List<Conversation> conversations = conversationRepository.findForUser(userId, normalized, pattern, pinnedFirst,
+                from.time(), from.id(), size + 1);
+        CursorPage<ConversationResponse> page = CursorPage.of(conversations, size,
                 conversation -> new Cursor(sortTime(conversation), conversation.getId()),
-                page -> toResponses(userId, page));
+                rows -> toResponses(userId, rows));
+        if (!pinnedFirst || (cursor != null && !cursor.isBlank())) {
+            return page;
+        }
+        List<Conversation> pinned = conversationRepository.findPinned(userId);
+        if (pinned.isEmpty()) {
+            return page;
+        }
+        List<ConversationResponse> items = new ArrayList<>(toResponses(userId, pinned));
+        items.addAll(page.items());
+        return new CursorPage<>(items, page.nextCursor());
     }
 
     @Override
@@ -158,6 +189,9 @@ public class ConversationServiceImpl implements ConversationService {
             requireAcceptsMessages(userId, access.otherUserId(), conversationId);
         }
         Message draft = buildMessage(userId, access, request);
+        if (request.replyToMessageId() != null) {
+            draft.setReplyToMessageId(requireReplyTarget(userId, access, request.replyToMessageId()).getId());
+        }
         access.me().setState(ParticipantState.INBOX);
         return messageMapper.toResponse(store(draft, access.conversation()));
     }
@@ -175,12 +209,19 @@ public class ConversationServiceImpl implements ConversationService {
                         .orElseThrow(() -> ApiException.rule("The message does not belong to this conversation."));
         if (participant.getLastReadAt() == null || readUpTo.isAfter(participant.getLastReadAt())) {
             participant.setLastReadAt(readUpTo);
+            participant.setLastReadMessageId(lastReadMessageId != null
+                    ? lastReadMessageId
+                    : messageRepository.findFirstByConversationIdAndDeletedAtIsNullOrderByCreatedAtDescIdDesc(conversationId)
+                            .map(Message::getId).orElse(null));
+        }
+        if (participant.getDeliveredAt() == null || participant.getLastReadAt().isAfter(participant.getDeliveredAt())) {
+            participant.setDeliveredAt(participant.getLastReadAt());
         }
         if (userRepository.findById(userId).map(User::isReadReceipts).orElse(true)) {
             eventPublisher.publishEvent(new ConversationReadEvent(conversationId, userId,
                     recipientIds(conversationId, userId), participant.getLastReadAt()));
         }
-        return new ReadReceiptResponse(conversationId, userId, participant.getLastReadAt());
+        return new ReadReceiptResponse(conversationId, userId, participant.getLastReadAt(), "read");
     }
 
     @Override
@@ -296,6 +337,228 @@ public class ConversationServiceImpl implements ConversationService {
                 .type(MessageType.SYSTEM)
                 .text(text)
                 .build(), conversation);
+    }
+
+    @Override
+    @Transactional
+    public MessageResponse edit(UUID userId, UUID messageId, String text) {
+        Message message = requireOwnMessage(userId, messageId);
+        if (message.getType() != MessageType.TEXT) {
+            throw ApiException.rule("Only text messages can be edited.");
+        }
+        if (message.getCreatedAt().isBefore(Instant.now().minus(EDIT_WINDOW))) {
+            throw ApiException.rule("A message can be edited for 15 minutes after it was sent.");
+        }
+        rateLimiter.check("message-edit", userId, 30, Duration.ofMinutes(1));
+        String cleaned = Texts.required(text, MAX_TEXT, "text");
+        Optional<String> previousUrl = linkPreviewService.firstUrl(message.getText());
+        Optional<String> url = linkPreviewService.firstUrl(cleaned);
+        message.setText(cleaned);
+        message.setEditedAt(Instant.now());
+        boolean urlChanged = !url.equals(previousUrl);
+        if (urlChanged) {
+            message.setLinkUrl(null);
+            message.setLinkTitle(null);
+            message.setLinkDescription(null);
+            message.setLinkImageUrl(null);
+        }
+        messageRepository.saveAndFlush(message);
+        eventPublisher.publishEvent(new MessageUpdatedEvent(message, viewersOf(message)));
+        if (urlChanged) {
+            url.ifPresent(link -> eventPublisher.publishEvent(new LinkPreviewRequestedEvent(message.getId(), link)));
+        }
+        return messageMapper.toResponse(message);
+    }
+
+    @Override
+    @Transactional
+    public void deleteMessage(UUID userId, UUID messageId, String scope) {
+        String normalized = scope == null ? "me" : scope.trim().toLowerCase();
+        switch (normalized) {
+            case "everyone" -> unsend(userId, messageId);
+            case "me" -> {
+                Message message = requireReactable(userId, messageId);
+                messageRepository.hide(messageId, userId);
+                eventPublisher.publishEvent(new MessageRemovedEvent(message.getConversationId(), messageId,
+                        List.of(userId), false));
+            }
+            default -> throw ApiException.invalid("for must be one of: me, everyone");
+        }
+    }
+
+    @Override
+    @Transactional
+    public List<MessageResponse> forward(UUID userId, UUID messageId, List<UUID> conversationIds) {
+        Message original = requireReactable(userId, messageId);
+        if (original.getUnsentAt() != null || !FORWARDABLE.contains(original.getType())) {
+            throw ApiException.rule("This message cannot be forwarded.");
+        }
+        List<UUID> targets = conversationIds.stream().filter(Objects::nonNull).distinct().toList();
+        if (targets.isEmpty() || targets.size() > MAX_FORWARD) {
+            throw ApiException.invalid("conversationIds must have 1 to " + MAX_FORWARD + " chats");
+        }
+        List<Access> accesses = targets.stream().map(id -> access(userId, id)).toList();
+        for (Access access : accesses) {
+            if (access.conversation().getType() == ConversationType.REGULAR) {
+                requireAcceptsMessages(userId, access.otherUserId(), access.conversation().getId());
+            }
+            requireForwardable(userId, access, original);
+        }
+        List<Message> sent = new ArrayList<>();
+        for (Access access : accesses) {
+            rateLimiter.check("message", userId, 30, Duration.ofMinutes(1));
+            access.me().setState(ParticipantState.INBOX);
+            sent.add(store(Message.builder()
+                    .conversationId(access.conversation().getId())
+                    .senderId(userId)
+                    .type(original.getType())
+                    .text(original.getText())
+                    .mediaId(original.getMediaId())
+                    .sharedPostId(original.getSharedPostId())
+                    .sharedReelId(original.getSharedReelId())
+                    .forwarded(true)
+                    .linkUrl(original.getLinkUrl())
+                    .linkTitle(original.getLinkTitle())
+                    .linkDescription(original.getLinkDescription())
+                    .linkImageUrl(original.getLinkImageUrl())
+                    .build(), access.conversation()));
+        }
+        return messageMapper.toResponses(sent);
+    }
+
+    @Override
+    @Transactional
+    public void setPinned(UUID userId, UUID conversationId, boolean pinned) {
+        ConversationParticipant me = access(userId, conversationId).me();
+        if (pinned == (me.getPinnedAt() != null)) {
+            return;
+        }
+        if (pinned) {
+            conversationRepository.lockPair("pin:" + userId);
+            if (participantRepository.countPinned(userId) >= MAX_PINNED) {
+                throw ApiException.rule("You can pin up to " + MAX_PINNED + " chats.");
+            }
+        }
+        me.setPinnedAt(pinned ? Instant.now() : null);
+        participantRepository.saveAndFlush(me);
+        eventPublisher.publishEvent(new ConversationChangedEvent(conversationId, List.of(userId),
+                pinned ? ConversationChangedEvent.PINNED : ConversationChangedEvent.UNPINNED));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CursorPage<MessageResponse> search(UUID userId, UUID conversationId, String query, String cursor,
+                                              Integer limit) {
+        String text = Texts.clean(query, MAX_QUERY, "q");
+        if (text == null || text.codePointCount(0, text.length()) < MIN_SEARCH) {
+            throw ApiException.invalid("q must be at least " + MIN_SEARCH + " characters");
+        }
+        rateLimiter.check("message-search", userId, 30, Duration.ofMinutes(1));
+        String pattern = Texts.likePattern(text);
+        int size = CursorPage.limit(limit);
+        Cursor from = Cursor.decode(cursor);
+        List<Message> messages = conversationId == null
+                ? messageRepository.searchMine(userId, pattern, from.time(), from.id(), size + 1)
+                : messageRepository.searchInConversation(conversationId, userId,
+                        visibleAfter(access(userId, conversationId).me()), pattern, from.time(), from.id(), size + 1);
+        return CursorPage.of(messages, size, message -> new Cursor(message.getCreatedAt(), message.getId()),
+                messageMapper::toResponses);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CountResponse countUnreadConversations(UUID userId) {
+        return new CountResponse(messageRepository.countUnreadConversations(userId));
+    }
+
+    @Override
+    @Transactional
+    public void markDelivered(UUID userId, UUID conversationId, UUID lastMessageId) {
+        Access access = access(userId, conversationId);
+        Instant upTo = lastMessageId == null
+                ? Instant.now()
+                : messageRepository.findById(lastMessageId)
+                        .filter(message -> message.getConversationId().equals(conversationId))
+                        .map(Message::getCreatedAt)
+                        .orElseThrow(() -> ApiException.rule("The message does not belong to this conversation."));
+        ConversationParticipant me = access.me();
+        if (me.getDeliveredAt() != null && !upTo.isAfter(me.getDeliveredAt())) {
+            return;
+        }
+        me.setDeliveredAt(upTo);
+        if (userRepository.findById(userId).map(User::isReadReceipts).orElse(true)) {
+            eventPublisher.publishEvent(new MessageDeliveredEvent(conversationId, userId,
+                    recipientIds(conversationId, userId), upTo));
+        }
+    }
+
+    private void unsend(UUID userId, UUID messageId) {
+        Message message = requireOwnMessage(userId, messageId);
+        if (!UNSENDABLE.contains(message.getType())) {
+            throw ApiException.rule("This message cannot be removed.");
+        }
+        if (message.getCreatedAt().isBefore(Instant.now().minus(UNSEND_WINDOW))) {
+            throw ApiException.rule("A message can be removed for everyone within 1 hour after it was sent.");
+        }
+        message.setUnsentAt(Instant.now());
+        message.setText(null);
+        message.setMediaId(null);
+        message.setSharedPostId(null);
+        message.setSharedReelId(null);
+        message.setReplyToStoryId(null);
+        message.setLinkUrl(null);
+        message.setLinkTitle(null);
+        message.setLinkDescription(null);
+        message.setLinkImageUrl(null);
+        messageRepository.saveAndFlush(message);
+        List<UUID> audience = new ArrayList<>(viewersOf(message));
+        audience.add(userId);
+        eventPublisher.publishEvent(new MessageRemovedEvent(message.getConversationId(), messageId, audience, true));
+    }
+
+    private Message requireOwnMessage(UUID userId, UUID messageId) {
+        Message message = messageRepository.findById(messageId)
+                .filter(found -> found.getDeletedAt() == null)
+                .orElseThrow(ApiException::notFound);
+        access(userId, message.getConversationId());
+        if (!message.getSenderId().equals(userId)) {
+            throw ApiException.forbidden();
+        }
+        if (message.getUnsentAt() != null) {
+            throw ApiException.rule("This message was removed.");
+        }
+        return message;
+    }
+
+    private Message requireReplyTarget(UUID userId, Access access, UUID messageId) {
+        Message target = messageRepository.findById(messageId)
+                .filter(message -> message.getConversationId().equals(access.conversation().getId()))
+                .filter(message -> message.getDeletedAt() == null && message.getUnsentAt() == null)
+                .filter(message -> message.getCreatedAt().isAfter(visibleAfter(access.me())))
+                .orElseThrow(() -> ApiException.rule("You can only reply to a message in this chat."));
+        if (visibilityService.isBlockedBetween(userId, target.getSenderId())) {
+            throw ApiException.rule("You can only reply to a message in this chat.");
+        }
+        return target;
+    }
+
+    private void requireForwardable(UUID userId, Access access, Message original) {
+        UUID other = access.otherUserId();
+        if (original.getSharedPostId() != null) {
+            requireShareable(postRepository.findVisible(original.getSharedPostId(), userId).isPresent()
+                    && (other == null || postRepository.findVisible(original.getSharedPostId(), other).isPresent()));
+        }
+        if (original.getSharedReelId() != null) {
+            requireShareable(reelRepository.findVisible(original.getSharedReelId(), userId).isPresent()
+                    && (other == null || reelRepository.findVisible(original.getSharedReelId(), other).isPresent()));
+        }
+    }
+
+    private List<UUID> viewersOf(Message message) {
+        return participantRepository
+                .findRecipients(message.getConversationId(), message.getSenderId(), true, message.getCreatedAt()).stream()
+                .map(RecipientRow::getUserId)
+                .toList();
     }
 
     private Access access(UUID userId, UUID conversationId) {
@@ -424,6 +687,10 @@ public class ConversationServiceImpl implements ConversationService {
 
     private Message store(Message draft, Conversation conversation) {
         Message message = messageRepository.saveAndFlush(draft);
+        if (message.getType() == MessageType.TEXT && message.getLinkUrl() == null) {
+            linkPreviewService.firstUrl(message.getText()).ifPresent(url ->
+                    eventPublisher.publishEvent(new LinkPreviewRequestedEvent(message.getId(), url)));
+        }
         conversationRepository.touch(conversation.getId(), message.getCreatedAt());
         if (entityManager.contains(conversation)) {
             entityManager.refresh(conversation);
@@ -505,12 +772,30 @@ public class ConversationServiceImpl implements ConversationService {
                 .toList();
         Map<UUID, UserSummaryResponse> users = userMapper.summariesById(otherIds);
         boolean viewerShowsStatus = userRepository.findById(userId).map(User::isShowOnlineStatus).orElse(false);
-        Set<UUID> online = userRepository.findAllById(otherIds).stream()
-                .filter(other -> viewerShowsStatus && other.isShowOnlineStatus()
-                        && ActivityTracker.isOnline(other.getLastActiveAt()))
-                .map(User::getId)
+        List<ConversationParticipant> allParticipants = participantRepository.findAllInConversations(ids);
+        Set<UUID> memberIds = new HashSet<>(otherIds);
+        allParticipants.forEach(participant -> memberIds.add(participant.getId().getUserId()));
+        Map<UUID, User> members = userRepository.findAllById(memberIds).stream()
+                .collect(Collectors.toMap(User::getId, Function.identity()));
+        Map<UUID, Instant> lastActive = otherIds.stream()
+                .map(members::get)
+                .filter(Objects::nonNull)
+                .filter(other -> viewerShowsStatus && other.isShowOnlineStatus() && other.getLastActiveAt() != null)
+                .collect(Collectors.toMap(User::getId, User::getLastActiveAt, (first, second) -> first));
+        Set<UUID> online = lastActive.entrySet().stream()
+                .filter(entry -> ActivityTracker.isOnline(entry.getValue()))
+                .map(Map.Entry::getKey)
                 .collect(Collectors.toSet());
-        Map<UUID, ConversationParticipant> participants = participantRepository.findForUser(userId, ids).stream()
+        Map<UUID, List<ReadStateResponse>> readStates = allParticipants.stream()
+                .filter(participant -> !participant.getId().getUserId().equals(userId))
+                .filter(participant -> Optional.ofNullable(members.get(participant.getId().getUserId()))
+                        .map(User::isReadReceipts).orElse(false))
+                .collect(Collectors.groupingBy(participant -> participant.getId().getConversationId(),
+                        Collectors.mapping(participant -> new ReadStateResponse(participant.getId().getUserId(),
+                                participant.getLastReadMessageId(), participant.getLastReadAt(),
+                                participant.getDeliveredAt()), Collectors.toList())));
+        Map<UUID, ConversationParticipant> participants = allParticipants.stream()
+                .filter(participant -> participant.getId().getUserId().equals(userId))
                 .collect(Collectors.toMap(participant -> participant.getId().getConversationId(), Function.identity()));
         Map<UUID, Long> memberCounts = participantRepository.countMembers(ids).stream()
                 .collect(Collectors.toMap(MemberCountRow::getConversationId, MemberCountRow::getTotal));
@@ -540,7 +825,10 @@ public class ConversationServiceImpl implements ConversationService {
                             participant.isMuted(),
                             conversation.getMatchId(),
                             conversation.getLastMessageAt(),
-                            conversation.getCreatedAt());
+                            conversation.getCreatedAt(),
+                            participant.getPinnedAt() != null,
+                            otherId == null ? null : lastActive.get(otherId),
+                            readStates.getOrDefault(conversation.getId(), List.of()));
                 })
                 .toList();
     }
