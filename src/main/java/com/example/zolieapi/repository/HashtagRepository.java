@@ -56,6 +56,35 @@ public interface HashtagRepository extends JpaRepository<Hashtag, UUID> {
             """, nativeQuery = true)
     List<TagCountRow> search(String pattern, int limit);
 
+    @Modifying
+    @Query(value = """
+            insert into hashtag_follows (user_id, hashtag_id)
+            select :userId, h.id from hashtags h where h.tag = :tag
+            on conflict do nothing
+            """, nativeQuery = true)
+    int follow(UUID userId, String tag);
+
+    @Modifying
+    @Query(value = """
+            delete from hashtag_follows where user_id = :userId
+              and hashtag_id in (select id from hashtags where tag = :tag)
+            """, nativeQuery = true)
+    int unfollow(UUID userId, String tag);
+
+    @Query(value = "select count(*) from hashtag_follows where user_id = :userId", nativeQuery = true)
+    long countFollowed(UUID userId);
+
+    @Query(value = """
+            select h.tag as tag,
+                   (select count(*) from post_hashtags ph join posts p on p.id = ph.post_id join users a on a.id = p.author_id
+                    where ph.hashtag_id = h.id and p.deleted_at is null and p.visibility = 'public'
+                      and a.account_type = 'public' and a.status = 'active') as total
+            from hashtag_follows f join hashtags h on h.id = f.hashtag_id
+            where f.user_id = :userId
+            order by f.created_at desc, h.tag limit :limit
+            """, nativeQuery = true)
+    List<TagCountRow> findFollowed(UUID userId, int limit);
+
     interface TagCountRow {
 
         String getTag();

@@ -5,5 +5,5 @@ import java.util.UUID;
 
 public interface SearchService {
 
-    CursorPage<?> search(UUID viewerId, String query, String type, String cursor, Integer limit);
+    CursorPage<?> search(UUID viewerId, String clientAddress, String query, String type, String cursor, Integer limit);
 }

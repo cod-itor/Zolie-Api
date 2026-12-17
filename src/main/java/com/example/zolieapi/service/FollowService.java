@@ -1,13 +1,17 @@
 package com.example.zolieapi.service;
 
 import com.example.zolieapi.common.CursorPage;
+import com.example.zolieapi.dto.response.BulkFollowResponse;
 import com.example.zolieapi.dto.response.FollowResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
+import java.util.List;
 import java.util.UUID;
 
 public interface FollowService {
 
     FollowResponse follow(UUID userId, UUID targetId);
+
+    BulkFollowResponse followMany(UUID userId, List<UUID> targetIds);
 
     FollowResponse unfollow(UUID userId, UUID targetId);
 

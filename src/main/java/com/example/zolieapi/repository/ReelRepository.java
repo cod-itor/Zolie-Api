@@ -17,11 +17,12 @@ public interface ReelRepository extends JpaRepository<Reel, UUID> {
 
     String PAGE = " and (r.created_at, r.id) < (:time, :id) order by r.created_at desc, r.id desc limit :limit ";
 
-    @Query(value = "select r.*" + VISIBLE + " and r.status = 'ready' " + PAGE, nativeQuery = true)
+    @Query(value = "select r.*" + VISIBLE + " and r.status = 'ready' and " + VisibilitySql.POSTS_NOT_MUTED + PAGE,
+            nativeQuery = true)
     List<Reel> findFeed(UUID viewer, Instant time, UUID id, int limit);
 
-    @Query(value = "select r.*" + VISIBLE + " and r.status = 'ready' and " + VisibilitySql.FOLLOWS_AUTHOR + PAGE,
-            nativeQuery = true)
+    @Query(value = "select r.*" + VISIBLE + " and r.status = 'ready' and " + VisibilitySql.FOLLOWS_AUTHOR
+            + " and " + VisibilitySql.POSTS_NOT_MUTED + PAGE, nativeQuery = true)
     List<Reel> findFollowingFeed(UUID viewer, Instant time, UUID id, int limit);
 
     @Query(value = "select r.*" + VISIBLE + " and r.author_id = :author " + PAGE, nativeQuery = true)
@@ -131,6 +132,17 @@ public interface ReelRepository extends JpaRepository<Reel, UUID> {
     @Modifying
     @Query("update Reel r set r.viewCount = r.viewCount + 1 where r.id = :id")
     void addView(UUID id);
+
+    @Modifying
+    @Query(value = """
+            insert into reel_views (reel_id, viewer_id, watched_ms, completed)
+            values (:reelId, :viewerId, :watchedMs, :completed)
+            on conflict (reel_id, viewer_id) do update set
+                watched_ms = greatest(reel_views.watched_ms, excluded.watched_ms),
+                completed = reel_views.completed or excluded.completed,
+                last_viewed_at = now()
+            """, nativeQuery = true)
+    void recordWatch(UUID reelId, UUID viewerId, int watchedMs, boolean completed);
 
     @Query("select r.likeCount from Reel r where r.id = :id")
     int findLikeCount(UUID id);

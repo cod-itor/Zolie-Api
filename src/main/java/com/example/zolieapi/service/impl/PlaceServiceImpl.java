@@ -2,10 +2,13 @@ package com.example.zolieapi.service.impl;
 
 import com.example.zolieapi.common.Enums;
 import com.example.zolieapi.common.Texts;
+import com.example.zolieapi.dto.response.PlaceDetailResponse;
 import com.example.zolieapi.dto.response.PlaceResponse;
+import com.example.zolieapi.dto.response.SaveResponse;
 import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.model.Place;
 import com.example.zolieapi.repository.PlaceRepository;
+import com.example.zolieapi.repository.PlaceRepository.PlaceStatsRow;
 import com.example.zolieapi.service.PlaceService;
 import java.util.Collection;
 import java.util.HashMap;
@@ -26,6 +29,7 @@ public class PlaceServiceImpl implements PlaceService {
     private static final int MAX_QUERY = 50;
     private static final int MAX_RESULTS = 20;
     private static final int MAX_FAVORITES = 6;
+    private static final int MAX_SAVED = 500;
 
     private final PlaceRepository placeRepository;
 
@@ -49,6 +53,42 @@ public class PlaceServiceImpl implements PlaceService {
     @Transactional(readOnly = true)
     public PlaceResponse get(UUID placeId) {
         return placeRepository.findById(placeId).map(this::toResponse).orElseThrow(ApiException::notFound);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public PlaceDetailResponse detail(UUID viewerId, UUID placeId) {
+        Place place = placeRepository.findById(placeId).orElseThrow(ApiException::notFound);
+        PlaceStatsRow stats = placeRepository.findStats(placeId, viewerId).orElseThrow(ApiException::notFound);
+        return new PlaceDetailResponse(place.getId(), Enums.value(place.getType()), place.getNameEn(), place.getNameKm(),
+                place.isPopular(), stats.getLatitude(), stats.getLongitude(), stats.getPostCount(), stats.getSaveCount(),
+                Boolean.TRUE.equals(stats.getSavedByMe()));
+    }
+
+    @Override
+    @Transactional
+    public SaveResponse save(UUID userId, UUID placeId) {
+        if (!placeRepository.existsById(placeId)) {
+            throw ApiException.notFound();
+        }
+        if (placeRepository.countSaved(userId) >= MAX_SAVED) {
+            throw ApiException.rule("You can save up to " + MAX_SAVED + " places.");
+        }
+        placeRepository.insertSave(userId, placeId);
+        return new SaveResponse(true);
+    }
+
+    @Override
+    @Transactional
+    public SaveResponse unsave(UUID userId, UUID placeId) {
+        placeRepository.deleteSave(userId, placeId);
+        return new SaveResponse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PlaceResponse> listSaved(UUID userId) {
+        return placeRepository.findSaved(userId, MAX_SAVED).stream().map(this::toResponse).toList();
     }
 
     @Override

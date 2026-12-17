@@ -11,6 +11,7 @@ import com.example.zolieapi.repository.PostRepository;
 import com.example.zolieapi.repository.ReelRepository;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.security.RateLimiter;
+import com.example.zolieapi.security.Viewer;
 import com.example.zolieapi.service.HashtagService;
 import com.example.zolieapi.service.PlaceService;
 import com.example.zolieapi.service.SearchService;
@@ -38,8 +39,9 @@ public class SearchServiceImpl implements SearchService {
 
     @Override
     @Transactional(readOnly = true)
-    public CursorPage<?> search(UUID viewerId, String query, String type, String cursor, Integer limit) {
-        rateLimiter.check("search", viewerId, 60, Duration.ofMinutes(1));
+    public CursorPage<?> search(UUID viewerId, String clientAddress, String query, String type, String cursor,
+                                Integer limit) {
+        rateLimiter.check("search", Viewer.isGuest(viewerId) ? clientAddress : viewerId, 60, Duration.ofMinutes(1));
         String text = Texts.clean(query, MAX_QUERY, "q");
         if (text == null) {
             return CursorPage.empty();
@@ -49,7 +51,7 @@ public class SearchServiceImpl implements SearchService {
         Cursor from = Cursor.decode(cursor);
         return switch (type == null ? "users" : type.toLowerCase()) {
             case "users" -> CursorPage.of(userRepository.search(pattern, viewerId, from.id(), size + 1), size,
-                    user -> Cursor.ofId(user.getId()), userMapper::toSummaries);
+                    user -> Cursor.ofId(user.getId()), page -> userMapper.toSummaries(viewerId, page));
             case "posts" -> CursorPage.of(postRepository.search(pattern, viewerId, from.time(), from.id(), size + 1),
                     size, post -> new Cursor(post.getCreatedAt(), post.getId()),
                     page -> postMapper.toResponses(viewerId, page));

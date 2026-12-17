@@ -7,7 +7,9 @@ import com.example.zolieapi.model.User;
 import com.example.zolieapi.model.enums.AccountStatus;
 import com.example.zolieapi.model.enums.AccountType;
 import com.example.zolieapi.model.id.BlockId;
+import com.example.zolieapi.model.id.CloseFriendId;
 import com.example.zolieapi.repository.BlockRepository;
+import com.example.zolieapi.repository.CloseFriendRepository;
 import com.example.zolieapi.repository.InsightRepository;
 import com.example.zolieapi.repository.RestrictionRepository;
 import com.example.zolieapi.repository.UserRepository;
@@ -32,6 +34,7 @@ public class ProfileServiceImpl implements ProfileService {
     private final RestrictionRepository restrictionRepository;
     private final UserRepository userRepository;
     private final BlockRepository blockRepository;
+    private final CloseFriendRepository closeFriendRepository;
     private final FollowService followService;
     private final MediaService mediaService;
     private final PlaceService placeService;
@@ -88,7 +91,9 @@ public class ProfileServiceImpl implements ProfileService {
                 userMapper.toSummaries(mutuals),
                 mutualCount,
                 user.getCreatedAt(),
-                user.isVerified());
+                user.isVerified(),
+                !isMe && !Viewer.isGuest(viewerId)
+                        && closeFriendRepository.existsById(new CloseFriendId(viewerId, user.getId())));
     }
 
     private boolean isOnline(UUID viewerId, User user) {

@@ -264,7 +264,7 @@ public class PostServiceImpl implements PostService {
         }
         int size = CursorPage.limit(limit);
         return CursorPage.of(userRepository.findPostLikers(postId, viewerId, Cursor.decode(cursor).id(), size + 1),
-                size, user -> Cursor.ofId(user.getId()), userMapper::toSummaries);
+                size, user -> Cursor.ofId(user.getId()), page -> userMapper.toSummaries(viewerId, page));
     }
 
     @Override

@@ -28,6 +28,7 @@ public record ProfileResponse(
         List<UserSummaryResponse> mutualFollowers,
         long mutualFollowerCount,
         Instant joinedAt,
-        boolean verified
+        boolean verified,
+        boolean isCloseFriend
 ) {
 }

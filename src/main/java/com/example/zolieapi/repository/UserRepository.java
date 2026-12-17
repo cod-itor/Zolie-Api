@@ -80,7 +80,9 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             select a.* from users a
             where (a.username ilike :pattern escape '\\' or a.display_name ilike :pattern escape '\\'
                    or a.khmer_name ilike :pattern escape '\\') and
-            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + PAGE, nativeQuery = true)
+            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED
+            + " and (a.account_type = 'public' or :viewer <> cast('00000000-0000-0000-0000-000000000000' as uuid)) "
+            + PAGE, nativeQuery = true)
     List<User> search(String pattern, UUID viewer, UUID after, int limit);
 
     @Query(value = """
@@ -254,6 +256,12 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     List<User> findEventAttendees(UUID eventId, String status, UUID viewer, UUID after, int limit);
 
     List<User> findByUsernameIn(Collection<String> usernames);
+
+    @Query(value = """
+            select a.* from users a
+            where a.id in (:ids) and a.id <> :viewer and
+            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED, nativeQuery = true)
+    List<User> findReachable(UUID viewer, Collection<UUID> ids);
 
     @Query(value = """
             select a.* from blocks b join users a on a.id = b.blocked_id

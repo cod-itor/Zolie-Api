@@ -49,11 +49,17 @@ public class SecurityConfig {
             API + "/help/articles",
             API + "/events",
             API + "/events/*",
+            API + "/hashtags",
             API + "/hashtags/trending",
             API + "/hashtags/*/posts",
             API + "/hashtags/*/reels",
             API + "/places",
             API + "/places/popular",
+            API + "/places/*",
+            API + "/places/*/posts",
+            API + "/explore",
+            API + "/explore/interests",
+            API + "/search",
             API + "/usernames/*/availability"
     };
 

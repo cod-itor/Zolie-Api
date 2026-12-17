@@ -2,6 +2,7 @@ package com.example.zolieapi.repository;
 
 import com.example.zolieapi.model.Follow;
 import com.example.zolieapi.model.id.FollowId;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -55,4 +56,17 @@ public interface FollowRepository extends JpaRepository<Follow, FollowId> {
                      or (b.blocker_id = f.follower_id and b.blocked_id = :authorId))
             """, nativeQuery = true)
     List<UUID> findLiveAudience(UUID authorId);
+
+    @Query(value = """
+            select followed_id as userId, status as status from follows
+            where follower_id = :followerId and followed_id in (:userIds)
+            """, nativeQuery = true)
+    List<StatusRow> findStatuses(UUID followerId, Collection<UUID> userIds);
+
+    interface StatusRow {
+
+        UUID getUserId();
+
+        String getStatus();
+    }
 }

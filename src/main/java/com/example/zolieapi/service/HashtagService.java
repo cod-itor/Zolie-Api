@@ -1,6 +1,7 @@
 package com.example.zolieapi.service;
 
 import com.example.zolieapi.common.CursorPage;
+import com.example.zolieapi.dto.response.HashtagFollowResponse;
 import com.example.zolieapi.dto.response.HashtagResponse;
 import com.example.zolieapi.dto.response.PostResponse;
 import com.example.zolieapi.dto.response.ReelResponse;
@@ -14,6 +15,12 @@ public interface HashtagService {
     void tagReel(UUID reelId, String text);
 
     List<HashtagResponse> trending();
+
+    HashtagFollowResponse follow(UUID userId, String tag);
+
+    HashtagFollowResponse unfollow(UUID userId, String tag);
+
+    List<HashtagResponse> listFollowed(UUID userId);
 
     List<HashtagResponse> search(String query);
 

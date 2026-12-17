@@ -54,7 +54,7 @@ public class AccountServiceImpl implements AccountService {
     private static final int MAX_DISPLAY_NAME = 50;
     private static final int MAX_BIO = 300;
     private static final Set<String> RESERVED_USERNAMES = Set.of("admin", "administrator", "zolie", "support",
-            "help", "official", "moderator", "staff", "security", "system", "root", "sneh");
+            "help", "official", "moderator", "staff", "security", "system", "root", "sneh", "suggested");
     private static final int MAX_CITY = 80;
     private static final int MAX_WEBSITE = 200;
     private static final Duration DELETION_GRACE = Duration.ofDays(30);

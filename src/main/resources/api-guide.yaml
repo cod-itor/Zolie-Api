@@ -79,6 +79,13 @@ Feed:
   GET /feed/home: Home feed
   GET /feed/public: Public feed for guests
 
+Discover:
+  GET /explore: Explore trending posts and Clips
+  GET /explore/interests: Interest chips for Explore
+  GET /users/suggested: Suggested people
+  GET /onboarding/suggested-follows: Creators to follow at sign-up
+  POST /me/follows/bulk: Follow several accounts at once
+
 Posts:
   POST /posts: Create a post
   GET /posts/{id}: Get one post
@@ -231,10 +238,18 @@ Hashtags:
   GET /hashtags: Search hashtags
   GET /hashtags/{tag}/posts: List posts with a hashtag
   GET /hashtags/{tag}/reels: List Reels with a hashtag
+  PUT /hashtags/{tag}/follow: Follow a hashtag
+  DELETE /hashtags/{tag}/follow: Unfollow a hashtag
+  GET /me/hashtags: List hashtags I follow
 
 Places:
   GET /places: Search places
   GET /places/popular: Popular places
+  GET /places/{id}: Get one place
+  GET /places/{id}/posts: List public posts at a place
+  PUT /places/{id}/save: Save a place
+  DELETE /places/{id}/save: Unsave a place
+  GET /me/places: List my saved places
 
 Sounds:
   GET /sounds: Search sounds

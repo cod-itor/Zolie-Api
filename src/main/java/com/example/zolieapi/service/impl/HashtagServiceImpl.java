@@ -3,9 +3,11 @@ package com.example.zolieapi.service.impl;
 import com.example.zolieapi.common.Cursor;
 import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.common.Texts;
+import com.example.zolieapi.dto.response.HashtagFollowResponse;
 import com.example.zolieapi.dto.response.HashtagResponse;
 import com.example.zolieapi.dto.response.PostResponse;
 import com.example.zolieapi.dto.response.ReelResponse;
+import com.example.zolieapi.exception.ApiException;
 import com.example.zolieapi.mapper.PostMapper;
 import com.example.zolieapi.mapper.ReelMapper;
 import com.example.zolieapi.model.Hashtag;
@@ -13,8 +15,10 @@ import com.example.zolieapi.repository.HashtagRepository;
 import com.example.zolieapi.repository.HashtagRepository.TagCountRow;
 import com.example.zolieapi.repository.PostRepository;
 import com.example.zolieapi.repository.ReelRepository;
+import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.HashtagService;
 import java.text.Normalizer;
+import java.time.Duration;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -34,12 +38,15 @@ public class HashtagServiceImpl implements HashtagService {
     private static final int TRENDING_SIZE = 10;
     private static final int SEARCH_SIZE = 20;
     private static final int MAX_QUERY = 50;
+    private static final int MAX_FOLLOWED = 300;
+    private static final Pattern TAG = Pattern.compile("[\\p{L}\\p{M}\\p{N}_]{1,100}");
 
     private final HashtagRepository hashtagRepository;
     private final PostRepository postRepository;
     private final ReelRepository reelRepository;
     private final PostMapper postMapper;
     private final ReelMapper reelMapper;
+    private final RateLimiter rateLimiter;
 
     @Override
     @Transactional
@@ -58,6 +65,37 @@ public class HashtagServiceImpl implements HashtagService {
     @Transactional(readOnly = true)
     public List<HashtagResponse> trending() {
         return toResponses(hashtagRepository.findTrending(TRENDING_SIZE));
+    }
+
+    @Override
+    @Transactional
+    public HashtagFollowResponse follow(UUID userId, String tag) {
+        String normalized = requireTag(tag);
+        rateLimiter.check("hashtag-follow", userId, 60, Duration.ofMinutes(1));
+        hashtagRepository.insertIfAbsent(normalized);
+        if (hashtagRepository.countFollowed(userId) >= MAX_FOLLOWED) {
+            boolean alreadyFollowing = hashtagRepository.findFollowed(userId, MAX_FOLLOWED).stream()
+                    .anyMatch(row -> row.getTag().equals(normalized));
+            if (!alreadyFollowing) {
+                throw ApiException.rule("You can follow up to " + MAX_FOLLOWED + " hashtags.");
+            }
+        }
+        hashtagRepository.follow(userId, normalized);
+        return new HashtagFollowResponse(normalized, true);
+    }
+
+    @Override
+    @Transactional
+    public HashtagFollowResponse unfollow(UUID userId, String tag) {
+        String normalized = requireTag(tag);
+        hashtagRepository.unfollow(userId, normalized);
+        return new HashtagFollowResponse(normalized, false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<HashtagResponse> listFollowed(UUID userId) {
+        return toResponses(hashtagRepository.findFollowed(userId, MAX_FOLLOWED));
     }
 
     @Override
@@ -104,6 +142,14 @@ public class HashtagServiceImpl implements HashtagService {
         }
         tags.forEach(hashtagRepository::insertIfAbsent);
         return hashtagRepository.findByTagIn(tags);
+    }
+
+    private String requireTag(String tag) {
+        String normalized = tag == null ? "" : normalize(tag.replace("#", ""));
+        if (!TAG.matcher(normalized).matches()) {
+            throw ApiException.invalid("tag is not a valid hashtag");
+        }
+        return normalized;
     }
 
     private String normalize(String tag) {

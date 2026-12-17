@@ -3,6 +3,7 @@ package com.example.zolieapi.job;
 import com.example.zolieapi.service.DataExportService;
 import com.example.zolieapi.service.MaintenanceService;
 import com.example.zolieapi.service.ReelProcessingService;
+import com.example.zolieapi.service.ScoreService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -18,6 +19,7 @@ public class ScheduledJobs {
     private final MaintenanceService maintenanceService;
     private final ReelProcessingService reelProcessingService;
     private final DataExportService dataExportService;
+    private final ScoreService scoreService;
 
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
     public void expireStories() {
@@ -72,6 +74,11 @@ public class ScheduledJobs {
     @Scheduled(fixedDelayString = "PT2M", initialDelayString = "PT1M")
     public void processDataExports() {
         run("data exports", dataExportService::processQueued);
+    }
+
+    @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT20S")
+    public void refreshScores() {
+        run("discovery scores", scoreService::refresh);
     }
 
     private void run(String name, Runnable job) {

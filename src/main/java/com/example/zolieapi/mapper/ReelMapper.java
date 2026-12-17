@@ -40,7 +40,7 @@ public class ReelMapper {
             return List.of();
         }
         List<UUID> reelIds = reels.stream().map(Reel::getId).toList();
-        Map<UUID, UserSummaryResponse> authors = userMapper.summariesById(reels.stream().map(Reel::getAuthorId).toList());
+        Map<UUID, UserSummaryResponse> authors = userMapper.summariesById(viewerId, reels.stream().map(Reel::getAuthorId).toList());
         Map<UUID, String> urls = mediaService.urls(reels.stream()
                 .flatMap(reel -> Stream.of(reel.getVideoId(), reel.getThumbnailId()))
                 .toList());

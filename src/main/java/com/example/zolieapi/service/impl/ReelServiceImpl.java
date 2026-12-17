@@ -3,6 +3,9 @@ package com.example.zolieapi.service.impl;
 import com.example.zolieapi.common.Cursor;
 import com.example.zolieapi.common.CursorPage;
 import com.example.zolieapi.common.Enums;
+import com.example.zolieapi.common.RankCursor;
+import com.example.zolieapi.common.RankedItem;
+import com.example.zolieapi.common.RankedPages;
 import com.example.zolieapi.common.Reactions;
 import com.example.zolieapi.common.Texts;
 import com.example.zolieapi.dto.request.CreateReelRequest;
@@ -20,24 +23,29 @@ import com.example.zolieapi.model.enums.NotificationTarget;
 import com.example.zolieapi.model.enums.NotificationType;
 import com.example.zolieapi.model.enums.ReelStatus;
 import com.example.zolieapi.model.enums.Visibility;
+import com.example.zolieapi.repository.DiscoveryRepository;
 import com.example.zolieapi.repository.PostRepository.ReactionRow;
 import com.example.zolieapi.repository.ReelRepository;
 import com.example.zolieapi.security.RateLimiter;
+import com.example.zolieapi.service.FeedService;
 import com.example.zolieapi.service.HashtagService;
 import com.example.zolieapi.service.IdempotencyService;
-import com.example.zolieapi.service.PlaceService;
-import com.example.zolieapi.service.SoundService;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.MentionService;
 import com.example.zolieapi.service.NotificationService;
+import com.example.zolieapi.service.PlaceService;
 import com.example.zolieapi.service.ReelService;
+import com.example.zolieapi.service.SoundService;
 import com.example.zolieapi.service.VisibilityService;
+import com.example.zolieapi.service.event.ContentStatsEvent;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
-import com.example.zolieapi.service.event.ContentStatsEvent;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -54,6 +62,10 @@ public class ReelServiceImpl implements ReelService {
     private static final int MAX_REEL_MS = 90_000;
     private static final int MAX_VIEWS_PER_BATCH = 50;
     private static final long MIN_WATCHED_MS = 1000;
+    private static final long MAX_WATCHED_MS = 3_600_000;
+    private static final double COMPLETED_SHARE = 0.9;
+    private static final int INTEREST_CANDIDATES = 150;
+    private static final int COLD_START_INTEREST_CANDIDATES = 300;
 
     private final ReelRepository reelRepository;
     private final MediaService mediaService;
@@ -67,6 +79,8 @@ public class ReelServiceImpl implements ReelService {
     private final RateLimiter rateLimiter;
     private final ReelMapper reelMapper;
     private final ApplicationEventPublisher eventPublisher;
+    private final DiscoveryRepository discoveryRepository;
+    private final FeedService feedService;
 
     @Override
     @Transactional
@@ -123,11 +137,25 @@ public class ReelServiceImpl implements ReelService {
     @Transactional(readOnly = true)
     public CursorPage<ReelResponse> feed(UUID viewerId, String tab, String cursor, Integer limit) {
         int size = CursorPage.limit(limit);
-        Cursor from = Cursor.decode(cursor);
-        List<Reel> reels = FOLLOWING_TAB.equalsIgnoreCase(tab)
-                ? reelRepository.findFollowingFeed(viewerId, from.time(), from.id(), size + 1)
-                : reelRepository.findFeed(viewerId, from.time(), from.id(), size + 1);
-        return page(viewerId, reels, size);
+        if (FOLLOWING_TAB.equalsIgnoreCase(tab)) {
+            Cursor from = Cursor.decode(cursor);
+            return page(viewerId, reelRepository.findFollowingFeed(viewerId, from.time(), from.id(), size + 1), size);
+        }
+        RankCursor from = RankCursor.decode(cursor, discoveryRepository::currentTime);
+        if (!from.isRanked()) {
+            return page(viewerId, reelRepository.findFeed(viewerId, from.after().time(), from.after().id(), size + 1),
+                    size);
+        }
+        int interestLimit = feedService.isColdStart(viewerId) ? COLD_START_INTEREST_CANDIDATES : INTEREST_CANDIDATES;
+        List<RankedItem> ranked = RankedPages.spreadAuthors(
+                discoveryRepository.rankReelsForYou(viewerId, from.anchor(), interestLimit).stream()
+                        .map(row -> new RankedItem(row.getId(), row.getAuthorId(),
+                                RankedPages.position(row.getCreatedMicros(), row.getId())))
+                        .toList());
+        return RankedPages.page(from, size, ranked, Reel::getId, reelRepository::findAllById,
+                reel -> new Cursor(reel.getCreatedAt(), reel.getId()),
+                (after, count) -> reelRepository.findFeed(viewerId, after.time(), after.id(), count),
+                page -> reelMapper.toResponses(viewerId, page));
     }
 
     @Override
@@ -217,15 +245,20 @@ public class ReelServiceImpl implements ReelService {
     @Transactional
     public void recordViews(UUID viewerId, List<ReelViewRequest> views) {
         rateLimiter.check("reel-views", viewerId, 30, Duration.ofMinutes(1));
-        views.stream()
+        Map<UUID, Long> longest = views.stream()
                 .filter(view -> view.watchedMs() >= MIN_WATCHED_MS)
-                .map(ReelViewRequest::reelId)
-                .distinct()
+                .collect(Collectors.toMap(ReelViewRequest::reelId, ReelViewRequest::watchedMs, Math::max,
+                        LinkedHashMap::new));
+        longest.entrySet().stream()
                 .limit(MAX_VIEWS_PER_BATCH)
-                .filter(reelId -> reelRepository.findVisible(reelId, viewerId)
+                .forEach(view -> reelRepository.findVisible(view.getKey(), viewerId)
                         .filter(reel -> reel.getStatus() == ReelStatus.READY)
-                        .isPresent())
-                .forEach(reelRepository::addView);
+                        .ifPresent(reel -> {
+                            reelRepository.addView(reel.getId());
+                            long watched = Math.min(view.getValue(), MAX_WATCHED_MS);
+                            reelRepository.recordWatch(reel.getId(), viewerId, (int) watched,
+                                    watched >= reel.getDurationMs() * COMPLETED_SHARE);
+                        }));
     }
 
     private int keptLength(Integer durationMs, CreateReelRequest request) {
