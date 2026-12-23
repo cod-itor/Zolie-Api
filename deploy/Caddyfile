@@ -3,6 +3,17 @@
 	reverse_proxy api:8080
 }
 
+{$CONSOLE_HOST} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Robots-Tag "noindex, nofollow"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+	}
+	reverse_proxy storage:9001
+}
+
 {$FILES_HOST} {
 	@web_origin header_regexp Origin {$WEB_ORIGINS_REGEX:^$}
 
