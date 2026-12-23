@@ -4,15 +4,32 @@
 }
 
 {$CONSOLE_HOST} {
-	encode gzip
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Robots-Tag "noindex, nofollow"
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 	}
-	redir / /rustfs/console/ 302
-	reverse_proxy storage:9001
+
+	# Opening the bare address in a browser goes to the console. Signed API calls
+	# to "/" (the console's login uses one) must not be redirected.
+	@home {
+		method GET HEAD
+		path /
+		expression {http.request.uri.query} == ""
+		not header Authorization *
+	}
+	redir @home /rustfs/console/ 302
+
+	# The console page is served on 9001; its login, admin and S3 calls go to the
+	# same address and are answered by the storage API on 9000.
+	handle /rustfs/console* {
+		encode gzip
+		reverse_proxy storage:9001
+	}
+	handle {
+		reverse_proxy storage:9000
+	}
 }
 
 {$FILES_HOST} {
