@@ -78,7 +78,7 @@ public class SecurityConfig {
                         .requestMatchers(PUBLIC_PATHS).permitAll()
                         .requestMatchers(HttpMethod.GET, GUEST_READ_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, API + "/auth/password-login", API + "/auth/email-codes",
-                                API + "/auth/email-codes/login", API + "/auth/password-reset", API + "/auth/not-me").permitAll()
+                                API + "/auth/email-codes/login", API + "/auth/password-reset", API + "/auth/password-reset/check", API + "/auth/not-me").permitAll()
                         .requestMatchers(API + "/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(handling -> handling

@@ -88,6 +88,13 @@ public class EmailCodeServiceImpl implements EmailCodeService {
     }
 
     @Override
+    public void checkResetCode(String identifier, String code, RequestOrigin origin) {
+        validateIdentifier(identifier);
+        Optional<String> email = identifierResolver.emailFor(identifier);
+        verify(codeKey(identifier, email), EmailCodePurpose.RESET_PASSWORD, code, origin.ip(), false);
+    }
+
+    @Override
     public void resetPassword(String identifier, String code, String newPassword, RequestOrigin origin) {
         identityService.requireAvailable();
         validateIdentifier(identifier);
@@ -159,8 +166,16 @@ public class EmailCodeServiceImpl implements EmailCodeService {
     }
 
     private void consume(String email, EmailCodePurpose purpose, String code, String clientIp) {
+        verify(email, purpose, code, clientIp, true);
+    }
+
+    /**
+     * Checks a code. A wrong guess always counts toward the attempt limit; only a {@code markUsed} check
+     * consumes a right code, so the reset flow can confirm the code first and use it when the password is set.
+     */
+    private void verify(String email, EmailCodePurpose purpose, String code, String clientIp, boolean markUsed) {
         rateLimiter.check("email-code-check", clientIp, MAX_CHECKS_PER_IP, CHECK_WINDOW);
-        Check check = transactionTemplate.execute(status -> check(email, purpose, code));
+        Check check = transactionTemplate.execute(status -> check(email, purpose, code, markUsed));
         switch (check.result()) {
             case ACCEPTED -> {
             }
@@ -173,7 +188,7 @@ public class EmailCodeServiceImpl implements EmailCodeService {
         }
     }
 
-    private Check check(String email, EmailCodePurpose purpose, String code) {
+    private Check check(String email, EmailCodePurpose purpose, String code, boolean markUsed) {
         emailCodeRepository.lock(lockKey(email, purpose));
         EmailCode active = emailCodeRepository
                 .findFirstByEmailAndPurposeAndConsumedAtIsNullOrderByCreatedAtDesc(email, purpose)
@@ -189,7 +204,9 @@ public class EmailCodeServiceImpl implements EmailCodeService {
             return new Check(Result.LOCKED, 0);
         }
         if (matches(active, code)) {
-            active.setConsumedAt(now);
+            if (markUsed) {
+                active.setConsumedAt(now);
+            }
             return new Check(Result.ACCEPTED, 0);
         }
         int attempts = active.getAttempts() + 1;

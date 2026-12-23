@@ -188,6 +188,28 @@ class EmailCodeTest {
     }
 
     @Test
+    void checkingAResetCodeKeepsItUsableAndWrongChecksCountDown() throws Exception {
+        String email = email("check");
+        when(identityService.findUidByEmail(email)).thenReturn(Optional.of("uid-5"));
+        send(email, "reset_password");
+        String code = lastCode(email);
+        String wrong = code.equals("000000") ? "111111" : "000000";
+
+        MvcResult bad = checkWith(email, wrong);
+        assertThat(bad.getResponse().getStatus()).isEqualTo(422);
+        assertThat(errorCode(bad)).isEqualTo("INVALID_CODE");
+        assertThat(message(bad)).contains("4 tries left");
+
+        assertThat(checkWith(email, code).getResponse().getStatus()).isEqualTo(204);
+        assertThat(checkWith(email, code).getResponse().getStatus()).isEqualTo(204);
+        verify(identityService, never()).setPassword(anyString(), anyString());
+
+        assertThat(resetWith(email, code, "a-new-password").getResponse().getStatus()).isEqualTo(204);
+        verify(identityService).setPassword("uid-5", "a-new-password");
+        assertThat(checkWith(email, code).getResponse().getStatus()).isEqualTo(422);
+    }
+
+    @Test
     void loginCodeCannotBeUsedToResetAPassword() throws Exception {
         String email = email("purpose");
         when(identityService.findUidByEmail(email)).thenReturn(Optional.of("uid-4"));
@@ -273,6 +295,10 @@ class EmailCodeTest {
 
     private MvcResult loginWith(String email, String code) throws Exception {
         return postJson("/auth/email-codes/login", "{\"identifier\":\"" + email + "\",\"code\":\"" + code + "\"}");
+    }
+
+    private MvcResult checkWith(String email, String code) throws Exception {
+        return postJson("/auth/password-reset/check", "{\"identifier\":\"" + email + "\",\"code\":\"" + code + "\"}");
     }
 
     private MvcResult resetWith(String email, String code, String password) throws Exception {

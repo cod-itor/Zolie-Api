@@ -4,6 +4,7 @@ Account:
   POST /auth/password-login: Log in with a password
   POST /auth/email-codes: Send a code by email
   POST /auth/email-codes/login: Log in with an email code
+  POST /auth/password-reset/check: Check a password reset code
   POST /auth/password-reset: Reset password with a code
   GET /me: Get my account
   PATCH /me: Edit my profile

@@ -62,6 +62,12 @@ public class AuthController {
         return loginActivityService.notMeByLink(body.token(), RequestOrigin.of(request));
     }
 
+    @PostMapping("/auth/password-reset/check")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void checkResetCode(@Valid @RequestBody EmailCodeLoginRequest body, HttpServletRequest request) {
+        emailCodeService.checkResetCode(body.identifier(), body.code(), RequestOrigin.of(request));
+    }
+
     @PostMapping("/auth/password-reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void resetPassword(@Valid @RequestBody PasswordResetRequest body, HttpServletRequest request) {

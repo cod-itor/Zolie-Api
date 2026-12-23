@@ -11,6 +11,8 @@ public interface EmailCodeService {
 
     CustomTokenResponse login(String email, String code, RequestOrigin origin);
 
+    void checkResetCode(String email, String code, RequestOrigin origin);
+
     void resetPassword(String email, String code, String newPassword, RequestOrigin origin);
 
     EmailCodeSentResponse requestVerification(AuthUser user, RequestOrigin origin);
