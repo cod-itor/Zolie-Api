@@ -11,6 +11,7 @@
 		X-Frame-Options "DENY"
 		Referrer-Policy "no-referrer"
 	}
+	redir / /rustfs/console/ 302
 	reverse_proxy storage:9001
 }
 
