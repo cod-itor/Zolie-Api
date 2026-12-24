@@ -157,6 +157,12 @@ public class MediaServiceImpl implements MediaService {
         return urls;
     }
 
+    private String posterUrl(MediaAsset asset) {
+        return asset.getStatus() == MediaStatus.READY && asset.getPosterKey() != null
+                ? storageService.downloadUrl(asset.getPosterKey())
+                : null;
+    }
+
     @Override
     @Transactional(readOnly = true)
     public Map<UUID, MediaItemResponse> items(Collection<UUID> mediaIds) {
@@ -168,7 +174,8 @@ public class MediaServiceImpl implements MediaService {
         for (MediaAsset asset : mediaAssetRepository.findAllById(ids)) {
             String url = asset.getStatus() == MediaStatus.READY ? storageService.downloadUrl(asset.getObjectKey()) : null;
             items.put(asset.getId(), new MediaItemResponse(asset.getId(), Enums.value(asset.getKind()), url,
-                    asset.getWidth(), asset.getHeight(), asset.getDurationMs(), asset.getAltText()));
+                    asset.getWidth(), asset.getHeight(), asset.getDurationMs(), asset.getAltText(),
+                    posterUrl(asset)));
         }
         return items;
     }

@@ -2,6 +2,7 @@ package com.example.zolieapi.repository;
 
 import com.example.zolieapi.model.MediaAsset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -18,6 +19,14 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID> {
                 or exists (select 1 from highlights where cover_media_id = :mediaId)
             """, nativeQuery = true)
     boolean isAttached(UUID mediaId);
+
+    @Query(value = """
+            select m.* from media_assets m
+            where m.kind = 'video' and m.purpose in ('post', 'story') and m.status = 'ready'
+              and m.poster_key is null and m.poster_attempts < 3
+            order by m.created_at desc limit 1 for update skip locked
+            """, nativeQuery = true)
+    Optional<MediaAsset> findNextWithoutPoster();
 
     @Modifying
     @Query(value = "delete from media_assets where status = 'uploading' and created_at < now() - interval '24 hours'",

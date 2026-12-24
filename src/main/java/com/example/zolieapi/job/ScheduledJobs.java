@@ -2,6 +2,7 @@ package com.example.zolieapi.job;
 
 import com.example.zolieapi.service.DataExportService;
 import com.example.zolieapi.service.MaintenanceService;
+import com.example.zolieapi.service.MediaPosterService;
 import com.example.zolieapi.service.ReelProcessingService;
 import com.example.zolieapi.service.ScoreService;
 import lombok.RequiredArgsConstructor;
@@ -15,9 +16,11 @@ import org.springframework.stereotype.Component;
 public class ScheduledJobs {
 
     private static final int MAX_REELS_PER_RUN = 2;
+    private static final int MAX_POSTERS_PER_RUN = 3;
 
     private final MaintenanceService maintenanceService;
     private final ReelProcessingService reelProcessingService;
+    private final MediaPosterService mediaPosterService;
     private final DataExportService dataExportService;
     private final ScoreService scoreService;
 
@@ -36,6 +39,16 @@ public class ScheduledJobs {
         run("reel processing", () -> {
             int processed = 0;
             while (processed < MAX_REELS_PER_RUN && reelProcessingService.processNext()) {
+                processed++;
+            }
+        });
+    }
+
+    @Scheduled(fixedDelayString = "PT10S", initialDelayString = "PT15S")
+    public void generatePosters() {
+        run("video posters", () -> {
+            int processed = 0;
+            while (processed < MAX_POSTERS_PER_RUN && mediaPosterService.processNext()) {
                 processed++;
             }
         });

@@ -9,6 +9,7 @@ public record MediaItemResponse(
         Integer width,
         Integer height,
         Integer durationMs,
-        String altText
+        String altText,
+        String posterUrl
 ) {
 }

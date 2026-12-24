@@ -51,6 +51,11 @@ public class MediaAsset {
 
     private String altText;
 
+    private String posterKey;
+
+    @Builder.Default
+    private short posterAttempts = 0;
+
     @Builder.Default
     private MediaStatus status = MediaStatus.UPLOADING;
 
