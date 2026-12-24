@@ -33,6 +33,7 @@ import com.example.zolieapi.security.AuthUser;
 import com.example.zolieapi.security.RateLimiter;
 import com.example.zolieapi.service.AccountService;
 import com.example.zolieapi.service.IdempotencyService;
+import com.example.zolieapi.service.IdentityService;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.PlaceService;
 import com.example.zolieapi.security.SessionRevocations;
@@ -78,6 +79,7 @@ public class AccountServiceImpl implements AccountService {
     private final RateLimiter rateLimiter;
     private final ObjectProvider<FirebaseAuth> firebaseAuth;
     private final SessionRevocations sessionRevocations;
+    private final IdentityService identityService;
     private final DeviceTokenRepository deviceTokenRepository;
     private final ConversationParticipantRepository participantRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -305,7 +307,8 @@ public class AccountServiceImpl implements AccountService {
             throw new ApiException(ErrorCode.USERNAME_TAKEN);
         }
         if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new ApiException(ErrorCode.EMAIL_TAKEN);
+            throw new ApiException(ErrorCode.EMAIL_ALREADY_REGISTERED, ErrorCode.EMAIL_ALREADY_REGISTERED.getDefaultMessage(),
+                    null, signInMethodsOf(email));
         }
     }
 
@@ -329,6 +332,14 @@ public class AccountServiceImpl implements AccountService {
         }
         idempotencyService.lock("username:" + normalized);
         return normalized;
+    }
+
+    private List<String> signInMethodsOf(String email) {
+        try {
+            return identityService.signInMethods(email);
+        } catch (RuntimeException e) {
+            return List.of();
+        }
     }
 
     private String emailOf(AuthUser authUser) {

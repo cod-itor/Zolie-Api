@@ -82,7 +82,15 @@ public class EmailCodeServiceImpl implements EmailCodeService {
         validateIdentifier(identifier);
         Optional<String> email = identifierResolver.emailFor(identifier);
         consume(codeKey(identifier, email), EmailCodePurpose.LOGIN, code, origin.ip());
-        String uid = identityService.findOrCreateVerifiedUser(email.orElseThrow(() -> new ApiException(ErrorCode.INVALID_CODE)));
+        String address = email.orElseThrow(() -> new ApiException(ErrorCode.INVALID_CODE));
+        Optional<User> profile = userRepository.findFirstByEmailIgnoreCase(address);
+        String uid;
+        if (profile.isPresent()) {
+            uid = profile.get().getFirebaseUid();
+            identityService.markEmailVerified(uid);
+        } else {
+            uid = identityService.findOrCreateVerifiedUser(address);
+        }
         loginActivityService.recordLogin(uid, LoginMethod.EMAIL_CODE, origin);
         return new CustomTokenResponse(identityService.createCustomToken(uid));
     }
@@ -100,7 +108,9 @@ public class EmailCodeServiceImpl implements EmailCodeService {
         validateIdentifier(identifier);
         Optional<String> email = identifierResolver.emailFor(identifier);
         consume(codeKey(identifier, email), EmailCodePurpose.RESET_PASSWORD, code, origin.ip());
-        String uid = email.flatMap(identityService::findUidByEmail).orElseThrow(() -> new ApiException(ErrorCode.INVALID_CODE));
+        String uid = email.flatMap(address -> userRepository.findFirstByEmailIgnoreCase(address).map(User::getFirebaseUid))
+                .or(() -> email.flatMap(identityService::findUidByEmail))
+                .orElseThrow(() -> new ApiException(ErrorCode.INVALID_CODE));
         identityService.setPassword(uid, newPassword);
         identityService.revokeSessions(uid);
     }

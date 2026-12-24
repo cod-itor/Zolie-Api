@@ -49,6 +49,22 @@ public class TokenVerifier {
         return verifyFirebaseToken(auth, token);
     }
 
+    static String resolveEmail(String topLevel, java.util.Map<String, Object> claims) {
+        if (topLevel != null && !topLevel.isBlank()) {
+            return topLevel;
+        }
+        if (claims.get("firebase") instanceof java.util.Map<?, ?> firebase
+                && firebase.get("identities") instanceof java.util.Map<?, ?> identities
+                && identities.get("email") instanceof java.util.List<?> emails) {
+            for (Object email : emails) {
+                if (email instanceof String text && !text.isBlank()) {
+                    return text;
+                }
+            }
+        }
+        return claims.get("email") instanceof String text && !text.isBlank() ? text : null;
+    }
+
     private VerifiedToken verifyDevToken(String body) {
         boolean admin = body.endsWith(DEV_ADMIN_SUFFIX);
         String name = admin ? body.substring(0, body.length() - DEV_ADMIN_SUFFIX.length()) : body;
@@ -69,7 +85,7 @@ public class TokenVerifier {
             Instant authTime = decoded.getClaims().get("auth_time") instanceof Number seconds
                     ? Instant.ofEpochSecond(seconds.longValue())
                     : null;
-            return new VerifiedToken(decoded.getUid(), decoded.getEmail(), admin, authTime);
+            return new VerifiedToken(decoded.getUid(), resolveEmail(decoded.getEmail(), decoded.getClaims()), admin, authTime);
         } catch (FirebaseAuthException | IllegalArgumentException e) {
             log.warn("Firebase token rejected: {} {}", e.getClass().getSimpleName(), e.getMessage());
             throw new ApiException(ErrorCode.INVALID_TOKEN);

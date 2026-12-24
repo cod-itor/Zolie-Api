@@ -7,6 +7,7 @@ public class ApiException extends RuntimeException {
 
     private final ErrorCode code;
     private final Long retryAfterSeconds;
+    private final java.util.List<String> signInMethods;
 
     public ApiException(ErrorCode code) {
         this(code, code.getDefaultMessage(), null);
@@ -17,9 +18,14 @@ public class ApiException extends RuntimeException {
     }
 
     public ApiException(ErrorCode code, String message, Long retryAfterSeconds) {
+        this(code, message, retryAfterSeconds, null);
+    }
+
+    public ApiException(ErrorCode code, String message, Long retryAfterSeconds, java.util.List<String> signInMethods) {
         super(message);
         this.code = code;
         this.retryAfterSeconds = retryAfterSeconds;
+        this.signInMethods = signInMethods == null || signInMethods.isEmpty() ? null : java.util.List.copyOf(signInMethods);
     }
 
     public static ApiException notFound() {

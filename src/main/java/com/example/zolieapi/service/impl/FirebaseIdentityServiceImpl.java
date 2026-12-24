@@ -61,6 +61,19 @@ public class FirebaseIdentityServiceImpl implements IdentityService {
     }
 
     @Override
+    public java.util.List<String> signInMethods(String email) {
+        try {
+            var providers = auth().getUserByEmail(email).getProviderData();
+            return providers == null ? java.util.List.of() : java.util.Arrays.stream(providers)
+                    .map(provider -> provider.getProviderId())
+                    .filter(id -> !"firebase".equals(id) && !"phone".equals(id))
+                    .distinct().toList();
+        } catch (FirebaseAuthException | RuntimeException e) {
+            return java.util.List.of();
+        }
+    }
+
+    @Override
     public Optional<String> verifyPassword(String email, String password) {
         requireAvailable();
         String apiKey = properties.firebase().webApiKey();

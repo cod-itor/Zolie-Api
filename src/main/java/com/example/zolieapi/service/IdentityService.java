@@ -6,6 +6,8 @@ public interface IdentityService {
 
     void requireAvailable();
 
+    java.util.List<String> signInMethods(String email);
+
     Optional<String> findUidByEmail(String email);
 
     Optional<String> verifyPassword(String email, String password);

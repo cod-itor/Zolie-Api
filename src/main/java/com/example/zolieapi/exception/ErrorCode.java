@@ -24,6 +24,8 @@ public enum ErrorCode {
     CONFLICT(HttpStatus.CONFLICT, "This conflicts with existing data."),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "This username is already taken."),
     EMAIL_TAKEN(HttpStatus.CONFLICT, "This email already has an account."),
+    EMAIL_ALREADY_REGISTERED(HttpStatus.CONFLICT,
+            "This email already has a Zolie account. Log in with your password or an email code instead."),
     INTRO_ALREADY_SENT(HttpStatus.CONFLICT, "You can only send one intro to this person."),
     ALREADY_ACTED(HttpStatus.CONFLICT, "You already liked or passed this person."),
     ALREADY_VOTED(HttpStatus.CONFLICT, "You already voted in this poll."),

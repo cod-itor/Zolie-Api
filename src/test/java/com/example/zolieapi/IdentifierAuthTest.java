@@ -163,8 +163,7 @@ class IdentifierAuthTest {
         String email = username + "@example.com";
         createUser(username, email);
         when(identityService.findUidByEmail(email)).thenReturn(Optional.of("uid-code"));
-        when(identityService.findOrCreateVerifiedUser(email)).thenReturn("uid-code");
-        when(identityService.createCustomToken("uid-code")).thenReturn("token-code");
+        when(identityService.createCustomToken("uid-" + username)).thenReturn("token-code");
 
         MvcResult sent = postJson("/auth/email-codes", "{\"identifier\":\"" + username + "\",\"purpose\":\"login\"}");
         assertThat(sent.getResponse().getStatus()).isEqualTo(202);
@@ -173,6 +172,24 @@ class IdentifierAuthTest {
         MvcResult ok = postJson("/auth/email-codes/login", "{\"identifier\":\"" + username + "\",\"code\":\"" + code + "\"}");
         assertThat(ok.getResponse().getStatus()).isEqualTo(200);
         assertThat((String) JsonPath.read(body(ok), "$.customToken")).isEqualTo("token-code");
+    }
+
+    @Test
+    void emailCodeLoginUsesTheUidThatOwnsTheProfileEvenWhenFirebaseHasADuplicate() throws Exception {
+        String username = username("dup");
+        String email = username + "@example.com";
+        createUser(username, email);
+        when(identityService.findOrCreateVerifiedUser(email)).thenReturn("uid-new-duplicate");
+        when(identityService.createCustomToken("uid-" + username)).thenReturn("token-owner");
+
+        postJson("/auth/email-codes", "{\"identifier\":\"" + email + "\",\"purpose\":\"login\"}");
+        String code = lastCode(email);
+        MvcResult ok = postJson("/auth/email-codes/login", "{\"identifier\":\"" + email + "\",\"code\":\"" + code + "\"}");
+
+        assertThat(ok.getResponse().getStatus()).isEqualTo(200);
+        assertThat((String) JsonPath.read(body(ok), "$.customToken")).isEqualTo("token-owner");
+        verify(identityService, never()).findOrCreateVerifiedUser(anyString());
+        verify(identityService).markEmailVerified("uid-" + username);
     }
 
     @Test
@@ -209,7 +226,7 @@ class IdentifierAuthTest {
         String username = username("reset");
         String email = username + "@example.com";
         createUser(username, email);
-        when(identityService.findUidByEmail(email)).thenReturn(Optional.of("uid-reset"));
+        when(identityService.findUidByEmail(email)).thenReturn(Optional.of("uid-wrong-duplicate"));
 
         assertThat(postJson("/auth/email-codes", "{\"identifier\":\"" + username + "\",\"purpose\":\"reset_password\"}")
                 .getResponse().getStatus()).isEqualTo(202);
@@ -219,8 +236,8 @@ class IdentifierAuthTest {
                 "{\"identifier\":\"" + username + "\",\"code\":\"" + code + "\",\"newPassword\":\"a-new-password\"}");
 
         assertThat(result.getResponse().getStatus()).isEqualTo(204);
-        verify(identityService).setPassword("uid-reset", "a-new-password");
-        verify(identityService).revokeSessions("uid-reset");
+        verify(identityService).setPassword("uid-" + username, "a-new-password");
+        verify(identityService).revokeSessions("uid-" + username);
     }
 
     @Test
