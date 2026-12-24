@@ -234,7 +234,7 @@ class SocialRulesTest {
         assertThat(JsonPath.<Integer>read(grouped, "$.items[0].actorCount")).isEqualTo(2);
         assertThat(JsonPath.<List<Object>>read(grouped, "$.items[0].actors")).hasSize(2);
         assertThat(JsonPath.<List<Object>>read(plain, "$.items")).hasSize(2);
-        assertThat(JsonPath.<List<String>>read(plain, "$.items[0].*")).hasSize(7);
+        assertThat(JsonPath.<List<String>>read(plain, "$.items[0].*")).hasSize(10);
         assertThat(JsonPath.<List<String>>read(body(call(owner, HttpMethod.GET,
                 "/posts/" + postId + "/reactions?reaction=🔥", null)), "$.items[*].reaction")).containsExactly("🔥");
     }

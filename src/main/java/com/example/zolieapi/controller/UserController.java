@@ -26,7 +26,7 @@ public class UserController {
 
     @GetMapping("/{username}")
     @SecurityRequirements
-    public ProfileResponse getProfile(@PathVariable String username) {
+    public ProfileResponse getProfile(@PathVariable("username") String username) {
         return profileService.getByUsername(currentUser.idOrGuest(), username);
     }
 

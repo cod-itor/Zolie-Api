@@ -12,6 +12,26 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface CommentRepository extends JpaRepository<Comment, UUID> {
 
+    interface ParentRow {
+
+        UUID getId();
+
+        UUID getPostId();
+
+        UUID getReelId();
+    }
+
+    @Query(value = """
+            select c.id as "id",
+                   case when p.id is not null and p.deleted_at is null then p.id end as "postId",
+                   case when r.id is not null and r.deleted_at is null then r.id end as "reelId"
+            from comments c
+            left join posts p on p.id = c.post_id
+            left join reels r on r.id = c.reel_id
+            where c.id in (:ids) and c.deleted_at is null
+            """, nativeQuery = true)
+    List<ParentRow> findParents(Collection<UUID> ids);
+
     String SEEN_BY_VIEWER = """
              (c.hidden_reason is null or c.author_id = :viewer
                 or (c.hidden_reason = 'restricted' and cast(:owner as uuid) = cast(:viewer as uuid))) \

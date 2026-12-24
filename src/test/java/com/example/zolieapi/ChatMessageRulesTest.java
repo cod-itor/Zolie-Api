@@ -3,6 +3,7 @@ package com.example.zolieapi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
+import com.example.zolieapi.service.event.ConversationChangedEvent;
 import com.jayway.jsonpath.JsonPath;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -18,6 +19,8 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
@@ -25,6 +28,7 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 @SpringBootTest(properties = "zolie.auth.dev-tokens-enabled=true")
 @AutoConfigureMockMvc
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@RecordApplicationEvents
 class ChatMessageRulesTest {
 
     private static final String API = "/api/v1";
@@ -37,6 +41,9 @@ class ChatMessageRulesTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private ApplicationEvents events;
 
     @AfterAll
     void deleteTestUsers() throws Exception {
@@ -100,6 +107,24 @@ class ChatMessageRulesTest {
 
         MvcResult after = call(chat.b, HttpMethod.GET, "/conversations/" + chat.id + "/messages", null);
         assertThat(first(after, "$.items[?(@.id=='" + reply + "')].replyTo.unavailable")).isEqualTo(true);
+    }
+
+    @Test
+    void deletingAnAccountTellsTheOtherPersonTheChatWasRemoved() throws Exception {
+        Chat chat = chat("rma", "rmb");
+        send(chat.a(), chat.id(), "hello", null);
+        String remaining = idOf(chat.a());
+
+        assertThat(call(chat.b(), HttpMethod.DELETE, "/me", null).getResponse().getStatus()).isEqualTo(204);
+
+        List<ConversationChangedEvent> removed = events.stream(ConversationChangedEvent.class)
+                .filter(event -> event.conversationId().toString().equals(chat.id()))
+                .filter(event -> ConversationChangedEvent.REMOVED.equals(event.event()))
+                .toList();
+        assertThat(removed).hasSize(1);
+        assertThat(removed.get(0).recipientIds()).containsExactly(UUID.fromString(remaining));
+        assertThat(call(chat.a(), HttpMethod.GET, "/conversations/" + chat.id() + "/messages", null).getResponse()
+                .getStatus()).isEqualTo(404);
     }
 
     private Object first(MvcResult result, String path) throws Exception {

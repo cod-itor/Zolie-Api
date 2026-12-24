@@ -23,6 +23,7 @@ import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.PlaceService;
 import com.example.zolieapi.service.ProfileService;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -48,7 +49,11 @@ public class ProfileServiceImpl implements ProfileService {
     @Override
     @Transactional
     public ProfileResponse getByUsername(UUID viewerId, String username) {
-        User user = userRepository.findByUsername(username.trim().toLowerCase())
+        String key = username.trim().toLowerCase();
+        Optional<User> byKey = key.indexOf('-') >= 0 && isUuid(key)
+                ? userRepository.findById(UUID.fromString(key))
+                : userRepository.findByUsername(key);
+        User user = byKey
                 .filter(found -> found.getStatus() == AccountStatus.ACTIVE && found.getDeletedAt() == null)
                 .orElseThrow(ApiException::notFound);
         boolean isPrivate = user.getAccountType() == AccountType.PRIVATE;
@@ -117,5 +122,14 @@ public class ProfileServiceImpl implements ProfileService {
             return false;
         }
         return userRepository.findById(viewerId).map(User::isShowOnlineStatus).orElse(false);
+    }
+
+    private static boolean isUuid(String value) {
+        try {
+            UUID.fromString(value);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 }

@@ -41,7 +41,7 @@ Interests:
   PUT /me/interests: Set my interests
 
 Profiles:
-  GET /users/{username}: Get a profile
+  GET /users/{username}: Get a profile by username or id
   GET /users/{id}/followers: List an account's followers
   GET /users/{id}/following: List who an account follows
 

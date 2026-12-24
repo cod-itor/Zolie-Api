@@ -12,6 +12,24 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface ConversationParticipantRepository extends JpaRepository<ConversationParticipant, ParticipantId> {
 
+    interface PeerRow {
+
+        UUID getConversationId();
+
+        UUID getUserId();
+
+        boolean getIsGroup();
+    }
+
+    @Query(value = """
+            select p.conversation_id as "conversationId", o.user_id as "userId", (c.type = 'group') as "isGroup"
+            from conversation_participants p
+            join conversations c on c.id = p.conversation_id
+            join conversation_participants o on o.conversation_id = p.conversation_id and o.user_id <> p.user_id
+            where p.user_id = :userId
+            """, nativeQuery = true)
+    List<PeerRow> findPeersOf(UUID userId);
+
     @Query("select p from ConversationParticipant p where p.id.userId = :userId and p.id.conversationId in :conversationIds")
     List<ConversationParticipant> findForUser(UUID userId, Collection<UUID> conversationIds);
 

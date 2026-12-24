@@ -1,5 +1,12 @@
 package com.example.zolieapi.service.impl;
 
+import com.example.zolieapi.repository.ConversationParticipantRepository;
+import com.example.zolieapi.repository.ConversationParticipantRepository.PeerRow;
+import com.example.zolieapi.service.event.ConversationChangedEvent;
+import org.springframework.context.ApplicationEventPublisher;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.List;
 import com.example.zolieapi.common.Ages;
 import com.example.zolieapi.common.Enums;
 import com.example.zolieapi.common.Texts;
@@ -72,6 +79,8 @@ public class AccountServiceImpl implements AccountService {
     private final ObjectProvider<FirebaseAuth> firebaseAuth;
     private final SessionRevocations sessionRevocations;
     private final DeviceTokenRepository deviceTokenRepository;
+    private final ConversationParticipantRepository participantRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Override
     @Transactional
@@ -190,6 +199,7 @@ public class AccountServiceImpl implements AccountService {
         if (user.getStatus() == AccountStatus.SUSPENDED) {
             throw new ApiException(ErrorCode.ACCOUNT_SUSPENDED, "A suspended account cannot be deleted until the suspension ends.");
         }
+        List<PeerRow> peers = participantRepository.findPeersOf(userId);
         userRepository.releaseFollowerCounts(userId);
         userRepository.releaseFollowingCounts(userId);
         userRepository.releasePostLikeCounts(userId);
@@ -207,7 +217,17 @@ public class AccountServiceImpl implements AccountService {
         userRepository.deleteGroupsOnlyMemberOf(userId);
         userRepository.delete(user);
         userRepository.flush();
+        publishConversationChanges(peers);
         deleteFirebaseAccount(user.getFirebaseUid());
+    }
+
+    private void publishConversationChanges(List<PeerRow> peers) {
+        Map<UUID, List<PeerRow>> byConversation = peers.stream().collect(Collectors.groupingBy(PeerRow::getConversationId));
+        byConversation.forEach((conversationId, rows) -> {
+            List<UUID> remaining = rows.stream().map(PeerRow::getUserId).toList();
+            String event = rows.get(0).getIsGroup() ? ConversationChangedEvent.MEMBERS_CHANGED : ConversationChangedEvent.REMOVED;
+            eventPublisher.publishEvent(new ConversationChangedEvent(conversationId, remaining, event));
+        });
     }
 
     @Override

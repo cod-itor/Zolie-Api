@@ -121,6 +121,54 @@ class SmallContractsTest {
         }
     }
 
+    @Test
+    void profileByUuidMatchesProfileByUsername() throws Exception {
+        String user = "byid" + run;
+        String id = signUp(user);
+        try {
+            MvcResult byName = call(null, HttpMethod.GET, "/users/" + user, null);
+            MvcResult byId = call(null, HttpMethod.GET, "/users/" + id, null);
+
+            assertThat(byName.getResponse().getStatus()).isEqualTo(200);
+            assertThat(byId.getResponse().getStatus()).isEqualTo(200);
+            assertThat(body(byId)).isEqualTo(body(byName));
+            assertThat(call(null, HttpMethod.GET, "/users/" + UUID.randomUUID(), null).getResponse().getStatus())
+                    .isEqualTo(404);
+        } finally {
+            call(user, HttpMethod.DELETE, "/me", null);
+        }
+    }
+
+    @Test
+    void blockedUserGetsTheSameAnswerByUuidAndByUsername() throws Exception {
+        String target = "blocked" + run;
+        String viewer = "viewer" + run;
+        String targetId = signUp(target);
+        String viewerId = signUp(viewer);
+        try {
+            assertThat(call(target, HttpMethod.PUT, "/users/" + viewerId + "/block", null).getResponse().getStatus())
+                    .isEqualTo(204);
+
+            MvcResult byName = call(viewer, HttpMethod.GET, "/users/" + target, null);
+            MvcResult byId = call(viewer, HttpMethod.GET, "/users/" + targetId, null);
+
+            assertThat(byName.getResponse().getStatus()).isEqualTo(404);
+            assertThat(byId.getResponse().getStatus()).isEqualTo(404);
+            assertThat(body(byId)).isEqualTo(body(byName));
+        } finally {
+            call(target, HttpMethod.DELETE, "/me", null);
+            call(viewer, HttpMethod.DELETE, "/me", null);
+        }
+    }
+
+    private String signUp(String user) throws Exception {
+        MvcResult result = call(user, HttpMethod.POST, "/me/sync",
+                "{\"username\":\"%s\",\"displayName\":\"%s\",\"dateOfBirth\":\"1998-04-12\",\"termsAccepted\":true}"
+                        .formatted(user, user));
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        return JsonPath.read(body(result), "$.id");
+    }
+
     private MvcResult availability(String username) throws Exception {
         return call(null, HttpMethod.GET, "/usernames/" + username + "/availability", null);
     }

@@ -14,6 +14,12 @@ public record GroupedNotificationResponse(
         @Schema(description = "How many different people are in the group") long actorCount,
         String targetType,
         UUID targetId,
+        @Schema(description = "Parent post of the target (comment on a post, or the post itself); null otherwise")
+        UUID postId,
+        @Schema(description = "Parent Clip of the target (comment on a Clip, or the Clip itself); null otherwise")
+        UUID reelId,
+        @Schema(description = "Parent story of the target (sticker, or the story itself); null otherwise")
+        UUID storyId,
         boolean read,
         Instant createdAt
 ) {

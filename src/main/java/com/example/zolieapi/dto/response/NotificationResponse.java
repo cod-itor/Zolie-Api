@@ -9,6 +9,9 @@ public record NotificationResponse(
         UserSummaryResponse actor,
         String targetType,
         UUID targetId,
+        UUID postId,
+        UUID reelId,
+        UUID storyId,
         boolean read,
         Instant createdAt
 ) {
