@@ -7,6 +7,7 @@ public enum MessageType {
     TEXT,
     IMAGE,
     VOICE,
+    VIDEO,
     INTRO,
     STORY_REPLY,
     POST_SHARE,

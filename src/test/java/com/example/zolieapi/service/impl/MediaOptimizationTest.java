@@ -119,6 +119,38 @@ class MediaOptimizationTest {
         assertThat(asset.getOptimizedAt()).isNull();
     }
 
+    @Test
+    void chatVideoIsOptimisedLikeAPostVideoButOverThreeMinutesIsFailedWithoutRetries() throws Exception {
+        assumeThat(FFMPEG).isNotNull();
+        Path source = generate("chat.mp4", "1280x720", "-preset", "ultrafast", "-crf", "10");
+        Harness harness = new Harness(source, "video/mp4");
+        harness.asset.setPurpose(MediaPurpose.CHAT);
+
+        assertThat(harness.service.processNext()).isTrue();
+
+        FfmpegSupport.VideoInfo after = FfmpegSupport.probeVideo(dir, harness.uploaded);
+        assertThat(after.bitRate()).isLessThanOrEqualTo(2_300_000L);
+        assertThat(FfmpegSupport.moovBeforeMdat(harness.uploaded)).isTrue();
+        assertThat(harness.asset.getOptimizedAt()).isNotNull();
+
+        Path longVideo = generateSeconds("long.mp4", 185);
+        Harness tooLong = new Harness(longVideo, "video/mp4");
+        tooLong.asset.setPurpose(MediaPurpose.CHAT);
+        assertThat(tooLong.service.processNext()).isTrue();
+        assertThat(tooLong.asset.getStatus()).isEqualTo(MediaStatus.FAILED);
+        assertThat(tooLong.uploadedKeys).isEmpty();
+    }
+
+    private Path generateSeconds(String name, int seconds) throws Exception {
+        Path target = dir.resolve(name);
+        Process process = new ProcessBuilder(FFMPEG, "-y", "-f", "lavfi", "-i", "color=c=blue:size=160x90:rate=1:duration=" + seconds,
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", target.toString()).redirectErrorStream(true)
+                .redirectOutput(dir.resolve(name + ".log").toFile()).start();
+        assertThat(process.waitFor(120, TimeUnit.SECONDS)).isTrue();
+        assertThat(process.exitValue()).isZero();
+        return target;
+    }
+
     private MediaAsset asset(String mime) {
         return MediaAsset.builder().id(UUID.randomUUID()).ownerId(UUID.randomUUID()).objectKey(KEY).kind(MediaKind.VIDEO)
                 .purpose(MediaPurpose.POST).mimeType(mime).sizeBytes(1L).status(MediaStatus.READY).build();

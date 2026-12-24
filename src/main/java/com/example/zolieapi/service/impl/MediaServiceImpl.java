@@ -40,17 +40,20 @@ public class MediaServiceImpl implements MediaService {
     private static final long MAX_AUDIO_BYTES = 20L * 1024 * 1024;
     private static final long MAX_VIDEO_BYTES = 100L * 1024 * 1024;
     private static final int MAX_REEL_SOURCE_MS = 600_000;
+    private static final int MAX_CHAT_VIDEO_MS = 180_000;
+    private static final int MAX_VOICE_NOTE_MS = 300_000;
     private static final int MAX_ALT_TEXT = 300;
 
     private static final Map<MediaKind, Map<String, String>> EXTENSIONS = Map.of(
             MediaKind.IMAGE, Map.of("image/jpeg", "jpg", "image/png", "png", "image/webp", "webp"),
             MediaKind.VIDEO, Map.of("video/mp4", "mp4", "video/webm", "webm"),
-            MediaKind.AUDIO, Map.of("audio/mpeg", "mp3", "audio/mp4", "m4a", "audio/aac", "aac", "audio/ogg", "ogg"));
+            MediaKind.AUDIO, Map.of("audio/mpeg", "mp3", "audio/mp4", "m4a", "audio/aac", "aac", "audio/ogg", "ogg",
+                    "audio/webm", "webm"));
 
     private static final Map<MediaPurpose, Set<MediaKind>> KINDS_BY_PURPOSE = Map.of(
             MediaPurpose.PROFILE, Set.of(MediaKind.IMAGE),
             MediaPurpose.DATING, Set.of(MediaKind.IMAGE),
-            MediaPurpose.CHAT, Set.of(MediaKind.IMAGE, MediaKind.AUDIO),
+            MediaPurpose.CHAT, Set.of(MediaKind.IMAGE, MediaKind.AUDIO, MediaKind.VIDEO),
             MediaPurpose.EVENT, Set.of(MediaKind.IMAGE),
             MediaPurpose.SOUND, Set.of(MediaKind.AUDIO),
             MediaPurpose.REEL, Set.of(MediaKind.VIDEO),
@@ -239,6 +242,12 @@ public class MediaServiceImpl implements MediaService {
         }
         if (purpose == MediaPurpose.REEL && request.durationMs() > MAX_REEL_SOURCE_MS) {
             throw ApiException.rule("A Reel video can be at most 10 minutes long before trimming.");
+        }
+        if (purpose == MediaPurpose.CHAT && kind == MediaKind.VIDEO && request.durationMs() > MAX_CHAT_VIDEO_MS) {
+            throw ApiException.rule("A chat video can be at most 3 minutes long.");
+        }
+        if (purpose == MediaPurpose.CHAT && kind == MediaKind.AUDIO && request.durationMs() > MAX_VOICE_NOTE_MS) {
+            throw ApiException.rule("A voice message can be at most 5 minutes long.");
         }
         return extension;
     }

@@ -89,9 +89,9 @@ public class ConversationServiceImpl implements ConversationService {
     private static final int MAX_FORWARD = 5;
     private static final int MIN_SEARCH = 2;
     private static final Set<MessageType> FORWARDABLE = Set.of(MessageType.TEXT, MessageType.IMAGE, MessageType.VOICE,
-            MessageType.POST_SHARE, MessageType.REEL_SHARE);
+            MessageType.VIDEO, MessageType.POST_SHARE, MessageType.REEL_SHARE);
     private static final Set<MessageType> UNSENDABLE = Set.of(MessageType.TEXT, MessageType.IMAGE, MessageType.VOICE,
-            MessageType.POST_SHARE, MessageType.REEL_SHARE, MessageType.STORY_REPLY);
+            MessageType.VIDEO, MessageType.POST_SHARE, MessageType.REEL_SHARE, MessageType.STORY_REPLY);
 
     private final ConversationRepository conversationRepository;
     private final ConversationParticipantRepository participantRepository;
@@ -631,9 +631,13 @@ public class ConversationServiceImpl implements ConversationService {
                 .text(Texts.clean(request.text(), MAX_TEXT, "text"));
         switch (type) {
             case TEXT -> Texts.required(request.text(), MAX_TEXT, "text");
-            case IMAGE, VOICE -> {
+            case IMAGE, VOICE, VIDEO -> {
                 requireField(request.mediaId(), "mediaId");
-                MediaKind expected = type == MessageType.VOICE ? MediaKind.AUDIO : MediaKind.IMAGE;
+                MediaKind expected = switch (type) {
+                    case VOICE -> MediaKind.AUDIO;
+                    case VIDEO -> MediaKind.VIDEO;
+                    default -> MediaKind.IMAGE;
+                };
                 if (mediaService.requireUsable(userId, request.mediaId(), MediaPurpose.CHAT).getKind() != expected) {
                     throw ApiException.rule("The file does not match the message type.");
                 }
@@ -666,9 +670,10 @@ public class ConversationServiceImpl implements ConversationService {
             case "text" -> MessageType.TEXT;
             case "image" -> MessageType.IMAGE;
             case "voice" -> MessageType.VOICE;
+            case "video" -> MessageType.VIDEO;
             case "shared_post", "post_share" -> MessageType.POST_SHARE;
             case "shared_reel", "reel_share" -> MessageType.REEL_SHARE;
-            default -> throw ApiException.invalid("type must be one of: text, image, voice, shared_post, shared_reel");
+            default -> throw ApiException.invalid("type must be one of: text, image, voice, video, shared_post, shared_reel");
         };
     }
 

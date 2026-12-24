@@ -1,6 +1,8 @@
 package com.example.zolieapi.service.impl;
 
 import com.example.zolieapi.config.ZolieProperties;
+import com.example.zolieapi.model.enums.MediaPurpose;
+import com.example.zolieapi.model.enums.MediaStatus;
 import com.example.zolieapi.repository.MediaAssetRepository;
 import com.example.zolieapi.service.MediaOptimizationService;
 import com.example.zolieapi.service.StorageService;
@@ -23,6 +25,7 @@ public class MediaOptimizationServiceImpl implements MediaOptimizationService {
     private static final int MAX_SHORT_SIDE = 720;
     private static final long MAX_SKIP_BITRATE = 2_000_000;
     private static final String OUTPUT_MIME = "video/mp4";
+    private static final int MAX_CHAT_VIDEO_MS = 182_000;
 
     private final MediaAssetRepository mediaAssetRepository;
     private final StorageService storageService;
@@ -37,7 +40,8 @@ public class MediaOptimizationServiceImpl implements MediaOptimizationService {
         Optional<Job> next = transactionTemplate.execute(status -> mediaAssetRepository.findNextToOptimize()
                 .map(asset -> {
                     asset.setOptimizeAttempts((short) (asset.getOptimizeAttempts() + 1));
-                    return new Job(asset.getId(), asset.getObjectKey(), asset.getMimeType());
+                    return new Job(asset.getId(), asset.getObjectKey(), asset.getMimeType(),
+                            asset.getPurpose() == MediaPurpose.CHAT);
                 }));
         if (next == null || next.isEmpty()) {
             return false;
@@ -60,6 +64,10 @@ public class MediaOptimizationServiceImpl implements MediaOptimizationService {
                 Thread.currentThread().interrupt();
             }
             log.warn("Video optimisation failed: media={} reason={}", job.id(), e.getMessage());
+            if (e instanceof TooLong) {
+                transactionTemplate.executeWithoutResult(status ->
+                        mediaAssetRepository.findById(job.id()).ifPresent(asset -> asset.setStatus(MediaStatus.FAILED)));
+            }
         }
         return true;
     }
@@ -73,6 +81,9 @@ public class MediaOptimizationServiceImpl implements MediaOptimizationService {
             FfmpegSupport.VideoInfo info = FfmpegSupport.probeVideo(workDir, input);
             if (info.width() <= 0 || info.height() <= 0) {
                 throw new IllegalStateException("The file has no video stream");
+            }
+            if (job.chat() && info.durationMs() > MAX_CHAT_VIDEO_MS) {
+                throw new TooLong("A chat video can be at most 3 minutes long");
             }
             String hdrTransfer = FfmpegSupport.hdrTransfer(workDir, input);
             boolean alreadyLight = "h264".equals(info.codec()) && "yuv420p".equals(info.pixFmt())
@@ -100,7 +111,14 @@ public class MediaOptimizationServiceImpl implements MediaOptimizationService {
         }
     }
 
-    private record Job(UUID id, String objectKey, String mimeType) {
+    private static final class TooLong extends IllegalStateException {
+
+        TooLong(String message) {
+            super(message);
+        }
+    }
+
+    private record Job(UUID id, String objectKey, String mimeType, boolean chat) {
     }
 
     private record Result(boolean replaced, long sizeBytes, int width, int height, int durationMs) {

@@ -22,7 +22,7 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID> {
 
     @Query(value = """
             select m.* from media_assets m
-            where m.kind = 'video' and m.purpose in ('post', 'story') and m.status = 'ready'
+            where m.kind = 'video' and m.purpose in ('post', 'story', 'chat') and m.status = 'ready'
               and m.poster_key is null and m.poster_attempts < 3
               and (m.optimized_at is not null or m.optimize_attempts >= 3)
             order by m.created_at desc limit 1 for update skip locked
@@ -31,7 +31,7 @@ public interface MediaAssetRepository extends JpaRepository<MediaAsset, UUID> {
 
     @Query(value = """
             select m.* from media_assets m
-            where m.kind = 'video' and m.purpose in ('post', 'story') and m.status = 'ready'
+            where m.kind = 'video' and m.purpose in ('post', 'story', 'chat') and m.status = 'ready'
               and m.optimized_at is null and m.optimize_attempts < 3
             order by m.created_at desc limit 1 for update skip locked
             """, nativeQuery = true)

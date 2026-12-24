@@ -3,6 +3,7 @@ package com.example.zolieapi.service.event;
 import com.example.zolieapi.common.Enums;
 import com.example.zolieapi.config.AsyncConfig;
 import com.example.zolieapi.common.PushMessages;
+import com.example.zolieapi.common.MessagePreviews;
 import com.example.zolieapi.dto.response.ConversationEventResponse;
 import com.example.zolieapi.dto.response.DeliveryReceiptResponse;
 import com.example.zolieapi.dto.response.MessageRemovedResponse;
@@ -23,6 +24,7 @@ import com.example.zolieapi.model.enums.MessageType;
 import com.example.zolieapi.model.enums.NotificationType;
 import com.example.zolieapi.repository.NotificationPreferenceRepository;
 import com.example.zolieapi.repository.ConversationRepository;
+import com.example.zolieapi.repository.MediaAssetRepository;
 import com.example.zolieapi.repository.NotificationRepository;
 import com.example.zolieapi.repository.UserRepository;
 import com.example.zolieapi.service.MediaService;
@@ -69,6 +71,7 @@ public class RealtimeEventListener {
     private final MessageMapper messageMapper;
     private final NotificationMapper notificationMapper;
     private final MediaService mediaService;
+    private final MediaAssetRepository mediaAssetRepository;
     private final ConversationRepository conversationRepository;
 
     @Async(AsyncConfig.REALTIME_EXECUTOR)
@@ -234,6 +237,12 @@ public class RealtimeEventListener {
     private String preview(Message message, UUID recipientId) {
         String text = message.getText();
         if (text == null || text.isBlank()) {
+            Integer durationMs = message.getMediaId() == null ? null
+                    : mediaAssetRepository.findById(message.getMediaId()).map(asset -> asset.getDurationMs()).orElse(null);
+            String described = MessagePreviews.describe(message.getType(), durationMs);
+            if (described != null) {
+                return described;
+            }
             return PushMessages.body(NotificationType.MESSAGE, localeOf(recipientId));
         }
         return text.codePointCount(0, text.length()) <= MAX_PREVIEW

@@ -1,6 +1,7 @@
 package com.example.zolieapi.mapper;
 
 import com.example.zolieapi.common.Enums;
+import com.example.zolieapi.common.MessagePreviews;
 import com.example.zolieapi.common.Texts;
 import com.example.zolieapi.dto.response.LinkPreviewResponse;
 import com.example.zolieapi.dto.response.MediaItemResponse;
@@ -97,9 +98,14 @@ public class MessageMapper {
                                     ? null
                                     : new LinkPreviewResponse(message.getLinkUrl(), message.getLinkTitle(),
                                             message.getLinkDescription(), message.getLinkImageUrl()),
-                            removed ? null : message.getStoryReaction());
+                            removed ? null : message.getStoryReaction(),
+                            removed ? null : preview(message, media.get(message.getMediaId())));
                 })
                 .toList();
+    }
+
+    private static String preview(Message message, MediaItemResponse media) {
+        return MessagePreviews.describe(message.getType(), media == null ? null : media.durationMs());
     }
 
     private ReplyPreviewResponse replyPreview(UUID originalId, Map<UUID, Message> originals,
