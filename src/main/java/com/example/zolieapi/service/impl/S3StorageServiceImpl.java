@@ -98,22 +98,26 @@ public class S3StorageServiceImpl implements StorageService {
 
     @Override
     public String downloadUrl(String objectKey) {
-        if (publicBaseUrl != null && !publicBaseUrl.isBlank()) {
-            return publicBaseUrl.replaceAll("/+$", "") + "/" + objectKey;
-        }
-        return presigner.presignGetObject(presign -> presign
-                        .signatureDuration(DOWNLOAD_TTL)
-                        .getObjectRequest(get -> get.bucket(bucket).key(objectKey)
-                                .responseCacheControl(IMMUTABLE_CACHE_CONTROL)))
-                .url()
-                .toString();
+        return downloadUrl(objectKey, null);
     }
 
     @Override
     public String downloadUrl(String objectKey, Instant version) {
-        String url = downloadUrl(objectKey);
-        boolean unsigned = publicBaseUrl != null && !publicBaseUrl.isBlank();
-        return unsigned && version != null ? url + "?v=" + version.getEpochSecond() : url;
+        if (publicBaseUrl != null && !publicBaseUrl.isBlank()) {
+            String url = publicBaseUrl.replaceAll("/+$", "") + "/" + objectKey;
+            return version == null ? url : url + "?v=" + version.getEpochSecond();
+        }
+        return presigner.presignGetObject(presign -> presign
+                        .signatureDuration(DOWNLOAD_TTL)
+                        .getObjectRequest(get -> {
+                            get.bucket(bucket).key(objectKey).responseCacheControl(IMMUTABLE_CACHE_CONTROL);
+                            if (version != null) {
+                                get.overrideConfiguration(config -> config
+                                        .putRawQueryParameter("v", String.valueOf(version.getEpochSecond())));
+                            }
+                        }))
+                .url()
+                .toString();
     }
 
     @Override
