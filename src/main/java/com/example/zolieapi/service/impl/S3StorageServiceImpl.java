@@ -31,6 +31,8 @@ public class S3StorageServiceImpl implements StorageService {
     private final String bucket;
     private final String publicBaseUrl;
     private final S3Client client;
+    private static final String IMMUTABLE_CACHE_CONTROL = "public, max-age=31536000, immutable";
+
     private final S3Presigner presigner;
     private volatile boolean bucketReady;
 
@@ -101,9 +103,17 @@ public class S3StorageServiceImpl implements StorageService {
         }
         return presigner.presignGetObject(presign -> presign
                         .signatureDuration(DOWNLOAD_TTL)
-                        .getObjectRequest(get -> get.bucket(bucket).key(objectKey)))
+                        .getObjectRequest(get -> get.bucket(bucket).key(objectKey)
+                                .responseCacheControl(IMMUTABLE_CACHE_CONTROL)))
                 .url()
                 .toString();
+    }
+
+    @Override
+    public String downloadUrl(String objectKey, Instant version) {
+        String url = downloadUrl(objectKey);
+        boolean unsigned = publicBaseUrl != null && !publicBaseUrl.isBlank();
+        return unsigned && version != null ? url + "?v=" + version.getEpochSecond() : url;
     }
 
     @Override
@@ -137,7 +147,8 @@ public class S3StorageServiceImpl implements StorageService {
 
     @Override
     public void upload(Path source, String objectKey, String mimeType) {
-        client.putObject(request -> request.bucket(bucket).key(objectKey).contentType(mimeType),
+        client.putObject(request -> request.bucket(bucket).key(objectKey).contentType(mimeType)
+                        .cacheControl(IMMUTABLE_CACHE_CONTROL),
                 RequestBody.fromFile(source));
     }
 }

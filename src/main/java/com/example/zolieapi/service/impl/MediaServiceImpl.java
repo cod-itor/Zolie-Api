@@ -151,7 +151,7 @@ public class MediaServiceImpl implements MediaService {
         }
         for (MediaAsset asset : mediaAssetRepository.findAllById(ids)) {
             if (asset.getStatus() == MediaStatus.READY) {
-                urls.put(asset.getId(), storageService.downloadUrl(asset.getObjectKey()));
+                urls.put(asset.getId(), storageService.downloadUrl(asset.getObjectKey(), asset.getOptimizedAt()));
             }
         }
         return urls;
@@ -172,7 +172,7 @@ public class MediaServiceImpl implements MediaService {
             return items;
         }
         for (MediaAsset asset : mediaAssetRepository.findAllById(ids)) {
-            String url = asset.getStatus() == MediaStatus.READY ? storageService.downloadUrl(asset.getObjectKey()) : null;
+            String url = asset.getStatus() == MediaStatus.READY ? storageService.downloadUrl(asset.getObjectKey(), asset.getOptimizedAt()) : null;
             items.put(asset.getId(), new MediaItemResponse(asset.getId(), Enums.value(asset.getKind()), url,
                     asset.getWidth(), asset.getHeight(), asset.getDurationMs(), asset.getAltText(),
                     posterUrl(asset)));
@@ -256,7 +256,7 @@ public class MediaServiceImpl implements MediaService {
     }
 
     private MediaResponse toResponse(MediaAsset asset) {
-        String url = asset.getStatus() == MediaStatus.READY ? storageService.downloadUrl(asset.getObjectKey()) : null;
+        String url = asset.getStatus() == MediaStatus.READY ? storageService.downloadUrl(asset.getObjectKey(), asset.getOptimizedAt()) : null;
         return new MediaResponse(asset.getId(), Enums.value(asset.getKind()), Enums.value(asset.getPurpose()),
                 Enums.value(asset.getStatus()), url);
     }

@@ -130,6 +130,7 @@ public class ReelProcessingServiceImpl implements ReelProcessingService {
                     + FfmpegSupport.SCALE_SHORT_SIDE_TO_720 + ",format=yuv420p";
             FfmpegSupport.run(workDir, "ffmpeg", "-y", "-ss", FfmpegSupport.seconds(startMs), "-to", FfmpegSupport.seconds(endMs), "-i", input.toString(),
                     "-vf", videoFilter, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                    "-maxrate", "1800k", "-bufsize", "3600k",
                     "-pix_fmt", "yuv420p", "-profile:v", "high",
                     "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", output.toString());
             int durationMs = Math.min(FfmpegSupport.probeDurationMs(workDir, output), keptMs);

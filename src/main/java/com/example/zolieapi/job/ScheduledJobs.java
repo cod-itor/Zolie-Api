@@ -2,6 +2,7 @@ package com.example.zolieapi.job;
 
 import com.example.zolieapi.service.DataExportService;
 import com.example.zolieapi.service.MaintenanceService;
+import com.example.zolieapi.service.MediaOptimizationService;
 import com.example.zolieapi.service.MediaPosterService;
 import com.example.zolieapi.service.ReelProcessingService;
 import com.example.zolieapi.service.ScoreService;
@@ -18,10 +19,12 @@ public class ScheduledJobs {
 
     private static final int MAX_REELS_PER_RUN = 2;
     private static final int MAX_POSTERS_PER_RUN = 3;
+    private static final int MAX_OPTIMIZATIONS_PER_RUN = 2;
 
     private final MaintenanceService maintenanceService;
     private final ReelProcessingService reelProcessingService;
     private final MediaPosterService mediaPosterService;
+    private final MediaOptimizationService mediaOptimizationService;
     private final DataExportService dataExportService;
     private final ScoreService scoreService;
     private final TodayFetcher todayFetcher;
@@ -41,6 +44,16 @@ public class ScheduledJobs {
         run("reel processing", () -> {
             int processed = 0;
             while (processed < MAX_REELS_PER_RUN && reelProcessingService.processNext()) {
+                processed++;
+            }
+        });
+    }
+
+    @Scheduled(fixedDelayString = "PT10S", initialDelayString = "PT12S")
+    public void optimizeVideos() {
+        run("video optimisation", () -> {
+            int processed = 0;
+            while (processed < MAX_OPTIMIZATIONS_PER_RUN && mediaOptimizationService.processNext()) {
                 processed++;
             }
         });

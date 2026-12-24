@@ -22,6 +22,59 @@ final class FfmpegSupport {
     private FfmpegSupport() {
     }
 
+    record VideoInfo(String codec, String pixFmt, int width, int height, long bitRate, int durationMs) {
+
+        int shortSide() {
+            return Math.min(width, height);
+        }
+    }
+
+    static VideoInfo probeVideo(Path workDir, Path input) throws IOException, InterruptedException {
+        String output = run(workDir, "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                "stream=codec_name,pix_fmt,width,height:format=bit_rate,duration", "-of", "json", input.toString());
+        tools.jackson.databind.JsonNode json = new tools.jackson.databind.json.JsonMapper().readTree(output);
+        tools.jackson.databind.JsonNode stream = json.path("streams").path(0);
+        tools.jackson.databind.JsonNode format = json.path("format");
+        return new VideoInfo(stream.path("codec_name").asString(""), stream.path("pix_fmt").asString(""),
+                stream.path("width").asInt(0), stream.path("height").asInt(0),
+                Long.parseLong(format.path("bit_rate").asString("0")),
+                (int) Math.round(Double.parseDouble(format.path("duration").asString("0")) * 1000));
+    }
+
+    static boolean moovBeforeMdat(Path file) throws IOException {
+        try (java.io.RandomAccessFile in = new java.io.RandomAccessFile(file.toFile(), "r")) {
+            long position = 0;
+            long length = in.length();
+            byte[] header = new byte[16];
+            while (position + 8 <= length) {
+                in.seek(position);
+                in.readFully(header, 0, 8);
+                long size = ((header[0] & 0xFFL) << 24) | ((header[1] & 0xFFL) << 16) | ((header[2] & 0xFFL) << 8) | (header[3] & 0xFFL);
+                String type = new String(header, 4, 4, java.nio.charset.StandardCharsets.ISO_8859_1);
+                if ("moov".equals(type)) {
+                    return true;
+                }
+                if ("mdat".equals(type)) {
+                    return false;
+                }
+                if (size == 1) {
+                    in.readFully(header, 8, 8);
+                    size = 0;
+                    for (int i = 8; i < 16; i++) {
+                        size = (size << 8) | (header[i] & 0xFFL);
+                    }
+                } else if (size == 0) {
+                    return false;
+                }
+                if (size < 8) {
+                    return false;
+                }
+                position += size;
+            }
+            return false;
+        }
+    }
+
     static String hdrToSdr(String transfer) {
         return HDR_TO_SDR.formatted(transfer);
     }

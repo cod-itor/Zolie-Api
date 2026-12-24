@@ -11,6 +11,10 @@ public interface StorageService {
 
     String downloadUrl(String objectKey);
 
+    default String downloadUrl(String objectKey, Instant version) {
+        return downloadUrl(objectKey);
+    }
+
     String privateDownloadUrl(String objectKey, Duration validFor);
 
     Optional<StoredObject> stat(String objectKey);

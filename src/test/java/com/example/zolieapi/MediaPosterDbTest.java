@@ -90,10 +90,31 @@ class MediaPosterDbTest {
         assertThat(queued).containsExactlyInAnyOrder("k/gone-" + run, "k/gone-" + run + ".poster.jpg");
     }
 
+    @Test
+    void aVideoWaitsForOptimisationBeforeItsPosterAndIsPickedUpByTheOptimiser() throws Exception {
+        String user = "opt" + run;
+        String ownerId = signUp(user);
+        UUID video = insertVideo(ownerId, "post", "k/opt-" + run, null);
+        jdbc.update("update media_assets set optimized_at = null where id = ?", video);
+        try {
+            assertThat(mediaAssetRepository.findNextWithoutPoster().map(found -> found.getId()))
+                    .isNotEqualTo(java.util.Optional.of(video));
+            assertThat(mediaAssetRepository.findNextToOptimize().map(found -> found.getId())).contains(video);
+
+            jdbc.update("update media_assets set optimize_attempts = 3 where id = ?", video);
+            assertThat(mediaAssetRepository.findNextToOptimize().map(found -> found.getId()))
+                    .isNotEqualTo(java.util.Optional.of(video));
+            assertThat(mediaAssetRepository.findNextWithoutPoster().map(found -> found.getId())).contains(video);
+        } finally {
+            call(user, HttpMethod.DELETE, "/me", null);
+        }
+    }
+
     private UUID insertVideo(String ownerId, String purpose, String key, String posterKey) {
         UUID id = UUID.randomUUID();
         jdbc.update("insert into media_assets (id, owner_id, object_key, kind, purpose, mime_type, size_bytes, status, poster_key) "
                 + "values (?, ?::uuid, ?, 'video', ?, 'video/mp4', 1000, 'ready', ?)", id, ownerId, key, purpose, posterKey);
+        jdbc.update("update media_assets set optimized_at = now() where id = ?", id);
         return id;
     }
 

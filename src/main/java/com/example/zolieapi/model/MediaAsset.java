@@ -56,6 +56,11 @@ public class MediaAsset {
     @Builder.Default
     private short posterAttempts = 0;
 
+    private Instant optimizedAt;
+
+    @Builder.Default
+    private short optimizeAttempts = 0;
+
     @Builder.Default
     private MediaStatus status = MediaStatus.UPLOADING;
 
