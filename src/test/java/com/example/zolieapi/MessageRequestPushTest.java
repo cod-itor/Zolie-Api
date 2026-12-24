@@ -27,6 +27,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -44,6 +45,9 @@ class MessageRequestPushTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @MockitoBean
     private PushService pushService;
@@ -73,6 +77,8 @@ class MessageRequestPushTest {
         assertThat(data.get("conversationId")).isEqualTo(conversationId);
         assertThat(data.get("title")).isEqualTo(sender);
         assertThat(data.get("body")).isEqualTo("wants to send you a message");
+        assertThat(data.get("senderId")).isEqualTo(idOf(sender));
+        assertThat(data).doesNotContainKey("senderAvatarUrl");
         assertThat(data.values()).noneMatch(value -> value.contains("secret"));
 
         send(sender, conversationId, "second message");
@@ -98,6 +104,28 @@ class MessageRequestPushTest {
         send(sender, conversationId, "hello");
 
         verify(pushService, after(1500).never()).send(eq(receiverId), any());
+    }
+
+    @Test
+    void pushCarriesTheSenderAvatarWhenThereIsOne() throws Exception {
+        String sender = signUp("avs");
+        String receiver = signUp("avr");
+        UUID receiverId = UUID.fromString(idOf(receiver));
+        UUID mediaId = UUID.randomUUID();
+        jdbc.update("insert into media_assets (id, owner_id, object_key, kind, purpose, mime_type, size_bytes, status) "
+                + "values (?, ?::uuid, ?, 'image', 'profile', 'image/jpeg', 1000, 'ready')", mediaId, idOf(sender),
+                "k/" + mediaId);
+        jdbc.update("update users set profile_photo_id = ? where id = ?::uuid", mediaId, idOf(sender));
+        String conversationId = open(sender, receiver);
+
+        send(sender, conversationId, "hi");
+
+        ArgumentCaptor<Map<String, String>> captor = dataCaptor();
+        verify(pushService, timeout(3000).times(1)).send(eq(receiverId), captor.capture());
+        Map<String, String> data = captor.getValue();
+        assertThat(data.get("senderId")).isEqualTo(idOf(sender));
+        assertThat(data.get("senderAvatarUrl")).isNotBlank().contains(mediaId.toString());
+        assertThat(data).doesNotContainKey("groupAvatarUrl");
     }
 
     @SuppressWarnings("unchecked")

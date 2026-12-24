@@ -14,6 +14,7 @@ import com.example.zolieapi.dto.response.NotificationResponse;
 import com.example.zolieapi.dto.response.ReadReceiptResponse;
 import com.example.zolieapi.mapper.MessageMapper;
 import com.example.zolieapi.mapper.NotificationMapper;
+import com.example.zolieapi.model.Conversation;
 import com.example.zolieapi.model.Message;
 import com.example.zolieapi.model.Notification;
 import com.example.zolieapi.model.NotificationPreference;
@@ -21,11 +22,15 @@ import com.example.zolieapi.model.User;
 import com.example.zolieapi.model.enums.MessageType;
 import com.example.zolieapi.model.enums.NotificationType;
 import com.example.zolieapi.repository.NotificationPreferenceRepository;
+import com.example.zolieapi.repository.ConversationRepository;
 import com.example.zolieapi.repository.NotificationRepository;
 import com.example.zolieapi.repository.UserRepository;
+import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.PushService;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -63,6 +68,8 @@ public class RealtimeEventListener {
     private final NotificationPreferenceRepository preferenceRepository;
     private final MessageMapper messageMapper;
     private final NotificationMapper notificationMapper;
+    private final MediaService mediaService;
+    private final ConversationRepository conversationRepository;
 
     @Async(AsyncConfig.REALTIME_EXECUTOR)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
@@ -72,6 +79,7 @@ public class RealtimeEventListener {
         MessageResponse response = messageMapper.toResponse(message);
         send(message.getSenderId(), MESSAGES_QUEUE, response);
         String senderName = displayName(message.getSenderId());
+        Map<String, String> avatars = avatarData(message, event.groupTitle() != null);
 
         for (UUID recipientId : event.recipientIds()) {
             send(recipientId, MESSAGES_QUEUE, response);
@@ -83,7 +91,7 @@ public class RealtimeEventListener {
             if (silent) {
                 continue;
             }
-            Map<String, String> data = new HashMap<>();
+            Map<String, String> data = new HashMap<>(avatars);
             if (requestPush) {
                 data.put("type", MESSAGE_REQUEST);
                 data.put("conversationId", message.getConversationId().toString());
@@ -175,6 +183,30 @@ public class RealtimeEventListener {
 
     private void send(UUID userId, String queue, Object payload) {
         messagingTemplate.convertAndSendToUser(userId.toString(), queue, payload);
+    }
+
+    private Map<String, String> avatarData(Message message, boolean group) {
+        UUID senderPhoto = userRepository.findById(message.getSenderId()).map(User::getProfilePhotoId).orElse(null);
+        UUID groupPhoto = group
+                ? conversationRepository.findById(message.getConversationId()).map(Conversation::getAvatarMediaId).orElse(null)
+                : null;
+        List<UUID> mediaIds = new ArrayList<>();
+        if (senderPhoto != null) {
+            mediaIds.add(senderPhoto);
+        }
+        if (groupPhoto != null) {
+            mediaIds.add(groupPhoto);
+        }
+        Map<UUID, String> urls = mediaIds.isEmpty() ? Map.of() : mediaService.urls(mediaIds);
+        Map<String, String> data = new HashMap<>();
+        data.put("senderId", message.getSenderId().toString());
+        if (senderPhoto != null && urls.get(senderPhoto) != null) {
+            data.put("senderAvatarUrl", urls.get(senderPhoto));
+        }
+        if (groupPhoto != null && urls.get(groupPhoto) != null) {
+            data.put("groupAvatarUrl", urls.get(groupPhoto));
+        }
+        return data;
     }
 
     private boolean isConnected(UUID userId) {
