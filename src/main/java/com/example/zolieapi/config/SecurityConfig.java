@@ -60,7 +60,9 @@ public class SecurityConfig {
             API + "/explore",
             API + "/explore/interests",
             API + "/search",
-            API + "/usernames/*/availability"
+            API + "/usernames/*/availability",
+            API + "/today",
+            API + "/today/provinces"
     };
 
     private final TokenAuthenticationFilter tokenAuthenticationFilter;

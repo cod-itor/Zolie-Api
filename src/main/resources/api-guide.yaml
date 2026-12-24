@@ -299,3 +299,14 @@ Admin:
   POST /admin/users/{id}/actions: Act on an account
   GET /admin/actions: List the moderation log
   GET /admin/stats: Get dashboard numbers
+
+Cambodia Today:
+  GET /today: Get today's panel for a province
+  GET /today/provinces: List the provinces
+  POST /admin/today/alerts: Publish an alert
+  PATCH /admin/today/alerts/{id}: Change an alert
+  DELETE /admin/today/alerts/{id}: Remove an alert
+  PUT /admin/today/fuel: Set the fuel prices
+  PUT /admin/today/holidays: Replace a year's public holidays
+  PUT /admin/today/exchange: Override the exchange rates for a while
+  DELETE /admin/today/exchange: Remove the exchange-rate override

@@ -5,6 +5,7 @@ import com.example.zolieapi.service.MaintenanceService;
 import com.example.zolieapi.service.MediaPosterService;
 import com.example.zolieapi.service.ReelProcessingService;
 import com.example.zolieapi.service.ScoreService;
+import com.example.zolieapi.today.TodayFetcher;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,6 +24,7 @@ public class ScheduledJobs {
     private final MediaPosterService mediaPosterService;
     private final DataExportService dataExportService;
     private final ScoreService scoreService;
+    private final TodayFetcher todayFetcher;
 
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
     public void expireStories() {
@@ -52,6 +54,40 @@ public class ScheduledJobs {
                 processed++;
             }
         });
+    }
+
+    @Scheduled(cron = "0 15 8,16 * * *", zone = "Asia/Phnom_Penh")
+    public void fetchExchangeRates() {
+        run("exchange rates", todayFetcher::fetchExchange);
+    }
+
+    @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT10S")
+    public void fetchExchangeRatesIfMissing() {
+        run("exchange rates (first load)", () -> {
+            if (!todayFetcher.hasExchange()) {
+                todayFetcher.fetchExchange();
+            }
+        });
+    }
+
+    @Scheduled(fixedDelayString = "PT30M", initialDelayString = "PT30S")
+    public void fetchWeather() {
+        run("weather", todayFetcher::fetchWeather);
+    }
+
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT45S")
+    public void fetchAirQuality() {
+        run("air quality", todayFetcher::fetchAir);
+    }
+
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT20S")
+    public void fetchGold() {
+        run("gold price", todayFetcher::fetchGold);
+    }
+
+    @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT1M")
+    public void fetchDisasterAlerts() {
+        run("disaster alerts", todayFetcher::fetchAlerts);
     }
 
     @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT2M")
