@@ -12,6 +12,8 @@ import org.springframework.data.jpa.repository.Query;
 
 public interface MessageRepository extends JpaRepository<Message, UUID> {
 
+    long countByConversationIdAndSenderId(UUID conversationId, UUID senderId);
+
     Optional<Message> findBySenderIdAndClientMessageId(UUID senderId, UUID clientMessageId);
 
     @Query(value = """

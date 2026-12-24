@@ -48,6 +48,7 @@ public class RealtimeEventListener {
     private static final String CONVERSATIONS_QUEUE = "/queue/conversations";
     private static final String NOTIFICATIONS_QUEUE = "/queue/notifications";
     private static final String NEW_MESSAGE = "new_message";
+    private static final String MESSAGE_REQUEST = "message_request";
     private static final String MESSAGE_UPDATED = "message_updated";
     private static final String MESSAGE_REMOVED = "message_removed";
     private static final String READ = "read";
@@ -74,14 +75,23 @@ public class RealtimeEventListener {
 
         for (UUID recipientId : event.recipientIds()) {
             send(recipientId, MESSAGES_QUEUE, response);
+            boolean requestPush = event.pendingFirstRecipientIds().contains(recipientId);
             boolean silent = message.getType() == MessageType.SYSTEM
                     || isConnected(recipientId)
-                    || event.mutedRecipientIds().contains(recipientId)
+                    || (event.mutedRecipientIds().contains(recipientId) && !requestPush)
                     || !allowsMessagePush(recipientId);
             if (silent) {
                 continue;
             }
             Map<String, String> data = new HashMap<>();
+            if (requestPush) {
+                data.put("type", MESSAGE_REQUEST);
+                data.put("conversationId", message.getConversationId().toString());
+                data.put("title", senderName);
+                data.put("body", "wants to send you a message");
+                pushService.send(recipientId, data);
+                continue;
+            }
             data.put("type", NEW_MESSAGE);
             data.put("conversationId", message.getConversationId().toString());
             data.put("messageId", message.getId().toString());

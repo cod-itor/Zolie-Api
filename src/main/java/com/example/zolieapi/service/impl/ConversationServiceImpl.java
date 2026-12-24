@@ -740,8 +740,22 @@ public class ConversationServiceImpl implements ConversationService {
                         .filter(row -> Boolean.TRUE.equals(row.getMuted()) || Boolean.TRUE.equals(row.getPending()))
                         .map(RecipientRow::getUserId)
                         .collect(Collectors.toSet()),
+                firstRequestRecipients(recipients, message),
                 conversation.getTitle()));
         return message;
+    }
+
+    private Set<UUID> firstRequestRecipients(List<RecipientRow> recipients, Message message) {
+        boolean anyPending = recipients.stream().anyMatch(row -> Boolean.TRUE.equals(row.getPending()));
+        if (!anyPending || message.getType() == MessageType.SYSTEM
+                || messageRepository.countByConversationIdAndSenderId(message.getConversationId(),
+                        message.getSenderId()) != 1) {
+            return Set.of();
+        }
+        return recipients.stream()
+                .filter(row -> Boolean.TRUE.equals(row.getPending()) && !Boolean.TRUE.equals(row.getMuted()))
+                .map(RecipientRow::getUserId)
+                .collect(Collectors.toSet());
     }
 
     private void hideRequestWithHiddenWords(Conversation conversation, Message message) {

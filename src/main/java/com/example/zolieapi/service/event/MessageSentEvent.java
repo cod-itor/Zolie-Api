@@ -6,5 +6,5 @@ import java.util.Set;
 import java.util.UUID;
 
 public record MessageSentEvent(Message message, List<UUID> recipientIds, Set<UUID> mutedRecipientIds,
-                               String groupTitle) {
+                               Set<UUID> pendingFirstRecipientIds, String groupTitle) {
 }
