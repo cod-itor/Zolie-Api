@@ -43,6 +43,8 @@ public class ReelProcessingServiceImpl implements ReelProcessingService {
     private static final String OUTPUT_MIME = "video/mp4";
     private static final String SCALE_SHORT_SIDE_TO_720 =
             "scale='if(gt(iw,ih),-2,trunc(min(720,iw)/2)*2)':'if(gt(iw,ih),trunc(min(720,ih)/2)*2,-2)'";
+    private static final String HDR_TO_SDR = "zscale=tin=%s:min=bt2020nc:pin=bt2020:rin=tv:t=linear:npl=100,"
+            + "format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
     private static final String THUMBNAIL_MIME = "image/jpeg";
 
     private final ReelRepository reelRepository;
@@ -128,8 +130,12 @@ public class ReelProcessingServiceImpl implements ReelProcessingService {
                 throw new IllegalStateException("Video duration is outside the allowed range: source=" + sourceMs
                         + " ms, kept=" + keptMs + " ms");
             }
+            String hdrTransfer = hdrTransfer(workDir, input);
+            String videoFilter = (hdrTransfer == null ? "" : HDR_TO_SDR.formatted(hdrTransfer) + ",")
+                    + SCALE_SHORT_SIDE_TO_720 + ",format=yuv420p";
             run(workDir, "ffmpeg", "-y", "-ss", seconds(startMs), "-to", seconds(endMs), "-i", input.toString(),
-                    "-vf", SCALE_SHORT_SIDE_TO_720, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                    "-vf", videoFilter, "-c:v", "libx264", "-preset", "veryfast", "-crf", "26",
+                    "-pix_fmt", "yuv420p", "-profile:v", "high",
                     "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", output.toString());
             int durationMs = Math.min(probeDurationMs(workDir, output), keptMs);
             int coverOffsetMs = job.coverTimeMs() == null ? DEFAULT_COVER_OFFSET_MS : job.coverTimeMs() - startMs;
@@ -148,6 +154,17 @@ public class ReelProcessingServiceImpl implements ReelProcessingService {
 
     private String seconds(int millis) {
         return String.format(Locale.ROOT, "%.3f", millis / 1000.0);
+    }
+
+    /** HDR phone videos (HLG or PQ) must be tone-mapped, or they come out as 10-bit H.264 that most phones can't play. */
+    private String hdrTransfer(Path workDir, Path input) throws InterruptedException {
+        try {
+            String transfer = run(workDir, "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                    "stream=color_transfer", "-of", "default=noprint_wrappers=1:nokey=1", input.toString()).trim();
+            return transfer.equals("arib-std-b67") || transfer.equals("smpte2084") ? transfer : null;
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     private int probeDurationMs(Path workDir, Path input) throws IOException, InterruptedException {
