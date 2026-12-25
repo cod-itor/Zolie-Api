@@ -126,6 +126,42 @@ public interface CommentRepository extends JpaRepository<Comment, UUID> {
             nativeQuery = true)
     List<UUID> findLikedIds(UUID userId, Collection<UUID> commentIds);
 
+    /**
+     * Per post, the most liked top-level comment that everyone can see (not deleted, not hidden or restricted, author
+     * active and not blocked either way); ties go to the newest. Posts with comments off give no row.
+     */
+    @Query(value = """
+            select p.id as postId, t.id as commentId, t.author_id as authorId, t.text as text,
+                   t.like_count as likeCount, t.created_at as createdAt
+            from posts p
+            cross join lateral (
+                select c.id, c.author_id, left(c.text, 200) as text, c.like_count, c.created_at
+                from comments c join users a on a.id = c.author_id
+                where c.post_id = p.id and c.parent_id is null and c.deleted_at is null and c.hidden_reason is null
+                  and
+            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + """
+                order by c.like_count desc, c.created_at desc, c.id desc
+                limit 1
+            ) t
+            where p.id in (:postIds) and p.comments_enabled
+            """, nativeQuery = true)
+    List<TopCommentRow> findTopPreviews(UUID viewer, Collection<UUID> postIds);
+
+    interface TopCommentRow {
+
+        UUID getPostId();
+
+        UUID getCommentId();
+
+        UUID getAuthorId();
+
+        String getText();
+
+        int getLikeCount();
+
+        Instant getCreatedAt();
+    }
+
     interface ReplyCountRow {
 
         UUID getParentId();

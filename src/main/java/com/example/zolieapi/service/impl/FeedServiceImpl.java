@@ -138,7 +138,7 @@ public class FeedServiceImpl implements FeedService {
     private CursorPage<PostResponse> forYou(UUID viewerId, String cursor, int size) {
         RankCursor from = RankCursor.decode(cursor, discoveryRepository::currentTime);
         if (!from.isRanked()) {
-            return page(viewerId, postRepository.findFeed(viewerId, from.after().time(), from.after().id(), size + 1),
+            return feedPage(viewerId, postRepository.findFeed(viewerId, from.after().time(), from.after().id(), size + 1),
                     size);
         }
         int interestLimit = isColdStart(viewerId) ? COLD_START_INTEREST_CANDIDATES : INTEREST_CANDIDATES;
@@ -150,17 +150,22 @@ public class FeedServiceImpl implements FeedService {
         return RankedPages.page(from, size, ranked, Post::getId, postRepository::findAllById,
                 post -> new Cursor(post.getCreatedAt(), post.getId()),
                 (after, count) -> postRepository.findFeed(viewerId, after.time(), after.id(), count),
-                page -> postMapper.toResponses(viewerId, page));
+                page -> postMapper.toFeedResponses(viewerId, page));
     }
 
     private CursorPage<PostResponse> chronological(UUID viewerId, String cursor, int size, ChronologicalQuery query) {
         Cursor from = Cursor.decode(cursor);
-        return page(viewerId, query.find(viewerId, from.time(), from.id(), size + 1), size);
+        return feedPage(viewerId, query.find(viewerId, from.time(), from.id(), size + 1), size);
     }
 
     private CursorPage<PostResponse> page(UUID viewerId, List<Post> posts, int size) {
         return CursorPage.of(posts, size, post -> new Cursor(post.getCreatedAt(), post.getId()),
                 page -> postMapper.toResponses(viewerId, page));
+    }
+
+    private CursorPage<PostResponse> feedPage(UUID viewerId, List<Post> posts, int size) {
+        return CursorPage.of(posts, size, post -> new Cursor(post.getCreatedAt(), post.getId()),
+                page -> postMapper.toFeedResponses(viewerId, page));
     }
 
     @FunctionalInterface

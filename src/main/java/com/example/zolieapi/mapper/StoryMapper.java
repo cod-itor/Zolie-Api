@@ -6,6 +6,7 @@ import com.example.zolieapi.dto.response.PostResponse;
 import com.example.zolieapi.dto.response.ReelResponse;
 import com.example.zolieapi.dto.response.StickerOptionResponse;
 import com.example.zolieapi.dto.response.StickerResponse;
+import com.example.zolieapi.dto.response.StoryPreviewResponse;
 import com.example.zolieapi.dto.response.StoryResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
 import com.example.zolieapi.model.Post;
@@ -14,14 +15,19 @@ import com.example.zolieapi.model.Story;
 import com.example.zolieapi.model.StorySticker;
 import com.example.zolieapi.model.StoryStickerResponse;
 import com.example.zolieapi.model.enums.StickerType;
+import com.example.zolieapi.repository.PostMediaRepository;
 import com.example.zolieapi.repository.PostRepository;
 import com.example.zolieapi.repository.ReelRepository;
+import com.example.zolieapi.repository.ReelRepository.ReelThumbnailRow;
 import com.example.zolieapi.repository.StoryRepository;
 import com.example.zolieapi.repository.StoryRepository.MyReactionRow;
+import com.example.zolieapi.repository.StoryRepository.PreviewStoryRow;
 import com.example.zolieapi.repository.StoryStickerRepository;
 import com.example.zolieapi.repository.StoryStickerRepository.OptionRow;
 import com.example.zolieapi.repository.StoryStickerResponseRepository;
 import com.example.zolieapi.service.MediaService;
+import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +49,7 @@ public class StoryMapper {
     private final StoryStickerRepository stickerRepository;
     private final StoryStickerResponseRepository responseRepository;
     private final PostRepository postRepository;
+    private final PostMediaRepository postMediaRepository;
     private final ReelRepository reelRepository;
     private final PostMapper postMapper;
     private final ReelMapper reelMapper;
@@ -90,6 +97,69 @@ public class StoryMapper {
                             story.getExpiresAt(), sharedReels.get(story.getSharedReelId()), myReactions.get(story.getId()));
                 })
                 .toList();
+    }
+
+    /**
+     * The picture, text or shared item for the Home story cards, one entry per author who has a story the viewer can
+     * see. Everything is looked up for the whole tray at once, and a shared post or Clip only gives its picture to
+     * someone who is allowed to see it.
+     */
+    public Map<UUID, StoryPreviewResponse> previews(UUID viewerId, Collection<UUID> authorIds) {
+        if (authorIds.isEmpty()) {
+            return Map.of();
+        }
+        List<PreviewStoryRow> rows = storyRepository.findPreviewStories(viewerId, authorIds);
+        List<UUID> postIds = rows.stream().map(PreviewStoryRow::getSharedPostId).filter(Objects::nonNull).distinct().toList();
+        List<UUID> reelIds = rows.stream().map(PreviewStoryRow::getSharedReelId).filter(Objects::nonNull).distinct().toList();
+        List<UUID> visiblePostIds = postIds.isEmpty() ? List.of() : postRepository.findVisibleIds(postIds, viewerId);
+        Map<UUID, UUID> firstMediaOfPost = new HashMap<>();
+        if (!visiblePostIds.isEmpty()) {
+            postMediaRepository.findByPostIds(visiblePostIds)
+                    .forEach(item -> firstMediaOfPost.putIfAbsent(item.getId().getPostId(), item.getMediaId()));
+        }
+        Map<UUID, UUID> thumbnailOfReel = new HashMap<>();
+        if (!reelIds.isEmpty()) {
+            for (ReelThumbnailRow row : reelRepository.findVisibleThumbnails(reelIds, viewerId)) {
+                thumbnailOfReel.put(row.getReelId(), row.getThumbnailId());
+            }
+        }
+        Set<UUID> mediaIds = new HashSet<>();
+        rows.forEach(row -> mediaIds.add(row.getMediaId()));
+        mediaIds.addAll(firstMediaOfPost.values());
+        thumbnailOfReel.values().forEach(mediaIds::add);
+        mediaIds.remove(null);
+        Map<UUID, MediaItemResponse> media = mediaService.items(mediaIds);
+        Map<UUID, StoryPreviewResponse> previews = new HashMap<>();
+        for (PreviewStoryRow row : rows) {
+            previews.put(row.getAuthorId(), toPreview(row, media, firstMediaOfPost, thumbnailOfReel));
+        }
+        return previews;
+    }
+
+    private StoryPreviewResponse toPreview(PreviewStoryRow row, Map<UUID, MediaItemResponse> media,
+                                           Map<UUID, UUID> firstMediaOfPost, Map<UUID, UUID> thumbnailOfReel) {
+        if (row.getMediaId() != null) {
+            MediaItemResponse item = media.get(row.getMediaId());
+            boolean video = item != null && "video".equals(item.kind());
+            return new StoryPreviewResponse(row.getStoryId(), video ? "video" : "image", thumbnail(item), null, null,
+                    row.getCreatedAt());
+        }
+        if (row.getSharedPostId() != null || row.getSharedReelId() != null) {
+            UUID mediaId = row.getSharedPostId() != null
+                    ? firstMediaOfPost.get(row.getSharedPostId()) : thumbnailOfReel.get(row.getSharedReelId());
+            MediaItemResponse item = mediaId == null ? null : media.get(mediaId);
+            return new StoryPreviewResponse(row.getStoryId(), "shared", thumbnail(item), null, null, row.getCreatedAt());
+        }
+        return new StoryPreviewResponse(row.getStoryId(), "text", null, row.getTextBackground(), row.getTextContent(),
+                row.getCreatedAt());
+    }
+
+    /** An image is its own picture; a video shows its poster frame, which may not exist yet. */
+    private String thumbnail(MediaItemResponse item) {
+        if (item == null) {
+            return null;
+        }
+        return "video".equals(item.kind()) ? item.posterUrl() : item.url();
     }
 
     public StickerResponse toSticker(StorySticker sticker, StoryStickerResponse mine, boolean isAuthor,

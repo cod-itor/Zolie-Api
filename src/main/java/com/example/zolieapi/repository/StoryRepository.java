@@ -114,6 +114,70 @@ public interface StoryRepository extends JpaRepository<Story, UUID> {
             nativeQuery = true)
     Integer lock(String key);
 
+    /**
+     * For the authors of a page of posts: one row per author who has an unexpired story the viewer may see (and has
+     * not muted). The viewer's own stories never count as unseen.
+     */
+    @Query(value = """
+            select s.author_id as authorId,
+                   bool_or(v.story_id is null and s.author_id <> :viewer) as hasUnseen
+            from stories s
+            join users a on a.id = s.author_id
+            left join story_views v on v.story_id = s.id and v.viewer_id = :viewer
+            where s.author_id in (:authorIds) and
+            """ + VisibilitySql.CAN_SEE_STORY + " and " + VisibilitySql.STORIES_NOT_MUTED + """
+            group by s.author_id
+            """, nativeQuery = true)
+    List<StoryFlagRow> findStoryFlags(UUID viewer, Collection<UUID> authorIds);
+
+    interface StoryFlagRow {
+
+        UUID getAuthorId();
+
+        Boolean getHasUnseen();
+    }
+
+    /**
+     * For each ring author, the story the Home card shows: the oldest one the viewer has not seen yet, or the newest
+     * when all are seen (the viewer's own stories always count as seen). Same visibility as {@link #findRings}.
+     */
+    @Query(value = """
+            select distinct on (s.author_id)
+                   s.id as storyId, s.author_id as authorId, s.created_at as createdAt, s.media_id as mediaId,
+                   left(s.text_content, 80) as textContent, s.text_background as textBackground,
+                   s.shared_post_id as sharedPostId, s.shared_reel_id as sharedReelId
+            from stories s
+            join users a on a.id = s.author_id
+            left join story_views v on v.story_id = s.id and v.viewer_id = :viewer
+            where s.author_id in (:authorIds) and
+            """ + VisibilitySql.CAN_SEE_STORY + " and (a.id = :viewer or " + VisibilitySql.FOLLOWS_AUTHOR + ")"
+            + " and " + VisibilitySql.STORIES_NOT_MUTED + """
+            order by s.author_id,
+                     (v.story_id is null and s.author_id <> :viewer) desc,
+                     case when v.story_id is null and s.author_id <> :viewer then s.created_at end asc nulls last,
+                     s.created_at desc, s.id desc
+            """, nativeQuery = true)
+    List<PreviewStoryRow> findPreviewStories(UUID viewer, Collection<UUID> authorIds);
+
+    interface PreviewStoryRow {
+
+        UUID getStoryId();
+
+        UUID getAuthorId();
+
+        Instant getCreatedAt();
+
+        UUID getMediaId();
+
+        String getTextContent();
+
+        String getTextBackground();
+
+        UUID getSharedPostId();
+
+        UUID getSharedReelId();
+    }
+
     interface RingRow {
 
         UUID getUserId();

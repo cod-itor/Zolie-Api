@@ -1,6 +1,7 @@
 package com.example.zolieapi.mapper;
 
 import com.example.zolieapi.common.Enums;
+import com.example.zolieapi.dto.response.CommentPreviewResponse;
 import com.example.zolieapi.dto.response.MediaItemResponse;
 import com.example.zolieapi.dto.response.PlaceResponse;
 import com.example.zolieapi.dto.response.PollOptionResponse;
@@ -12,18 +13,27 @@ import com.example.zolieapi.model.PollOption;
 import com.example.zolieapi.model.Post;
 import com.example.zolieapi.model.PostMedia;
 import com.example.zolieapi.model.enums.PostType;
+import com.example.zolieapi.repository.CommentRepository;
+import com.example.zolieapi.repository.CommentRepository.TopCommentRow;
 import com.example.zolieapi.repository.PollOptionRepository;
 import com.example.zolieapi.repository.PollOptionRepository.VoteRow;
 import com.example.zolieapi.repository.PostMediaRepository;
 import com.example.zolieapi.repository.PostRepository;
+import com.example.zolieapi.repository.PostRepository.FriendReactionRow;
 import com.example.zolieapi.repository.PostRepository.ReactionCountRow;
 import com.example.zolieapi.repository.PostRepository.ReactionRow;
+import com.example.zolieapi.repository.StoryRepository;
+import com.example.zolieapi.repository.StoryRepository.StoryFlagRow;
+import com.example.zolieapi.security.Viewer;
 import com.example.zolieapi.service.InsightService;
 import com.example.zolieapi.service.MediaService;
 import com.example.zolieapi.service.PlaceService;
 import com.example.zolieapi.service.SoundService;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -47,17 +57,58 @@ public class PostMapper {
     private final SoundService soundService;
     private final InsightService insightService;
     private final UserMapper userMapper;
+    private final CommentRepository commentRepository;
+    private final StoryRepository storyRepository;
 
     public PostResponse toResponse(UUID viewerId, Post post) {
         return toResponses(viewerId, List.of(post)).get(0);
     }
 
+    /** Same as {@link #toResponse} for a post shown on its own page: its author also carries the story flags. */
+    public PostResponse toFeedResponse(UUID viewerId, Post post) {
+        return toFeedResponses(viewerId, List.of(post)).get(0);
+    }
+
     public List<PostResponse> toResponses(UUID viewerId, List<Post> posts) {
+        return build(viewerId, posts, false);
+    }
+
+    /** For Home feeds, profile posts and a single post: authors also carry hasActiveStory and hasUnseenStory. */
+    public List<PostResponse> toFeedResponses(UUID viewerId, List<Post> posts) {
+        return build(viewerId, posts, true);
+    }
+
+    private List<PostResponse> build(UUID viewerId, List<Post> posts, boolean withStoryFlags) {
         if (posts.isEmpty()) {
             return List.of();
         }
         List<UUID> postIds = posts.stream().map(Post::getId).toList();
-        Map<UUID, UserSummaryResponse> authors = userMapper.summariesById(posts.stream().map(Post::getAuthorId).toList());
+        boolean guest = Viewer.isGuest(viewerId);
+        List<FriendReactionRow> friendRows = guest ? List.of() : postRepository.findFriendsWhoReacted(viewerId, postIds);
+        List<UUID> commentablePostIds = posts.stream().filter(Post::isCommentsEnabled).map(Post::getId).toList();
+        List<TopCommentRow> topRows = commentablePostIds.isEmpty()
+                ? List.of() : commentRepository.findTopPreviews(viewerId, commentablePostIds);
+        Set<UUID> userIds = new LinkedHashSet<>(posts.stream().map(Post::getAuthorId).toList());
+        friendRows.forEach(row -> userIds.add(row.getUserId()));
+        topRows.forEach(row -> userIds.add(row.getAuthorId()));
+        Map<UUID, UserSummaryResponse> users = userMapper.summariesById(userIds);
+        Map<UUID, UserSummaryResponse> authors = withStoryFlags && !guest
+                ? withStories(viewerId, posts, users) : users;
+        Map<UUID, List<UserSummaryResponse>> friends = new HashMap<>();
+        for (FriendReactionRow row : friendRows) {
+            UserSummaryResponse friend = users.get(row.getUserId());
+            if (friend != null) {
+                friends.computeIfAbsent(row.getPostId(), key -> new ArrayList<>()).add(friend);
+            }
+        }
+        Map<UUID, CommentPreviewResponse> topComments = new HashMap<>();
+        for (TopCommentRow row : topRows) {
+            UserSummaryResponse author = users.get(row.getAuthorId());
+            if (author != null) {
+                topComments.put(row.getPostId(), new CommentPreviewResponse(row.getCommentId(), author, row.getText(),
+                        row.getLikeCount(), row.getCreatedAt()));
+            }
+        }
         List<PostMedia> media = postMediaRepository.findByPostIds(postIds);
         Map<UUID, MediaItemResponse> mediaItems = mediaService.items(media.stream().map(PostMedia::getMediaId).toList());
         Map<UUID, List<PostMedia>> mediaByPost = media.stream().collect(Collectors.groupingBy(item -> item.getId().getPostId()));
@@ -109,9 +160,27 @@ public class PostMapper {
                             post.isCommentsEnabled(),
                             post.isHideLikeCount(),
                             post.getCreatedAt(),
-                            post.getUpdatedAt());
+                            post.getUpdatedAt(),
+                            friends.getOrDefault(post.getId(), List.of()),
+                            topComments.get(post.getId()));
                 })
                 .toList();
+    }
+
+    private Map<UUID, UserSummaryResponse> withStories(UUID viewerId, List<Post> posts,
+                                                       Map<UUID, UserSummaryResponse> users) {
+        List<UUID> authorIds = posts.stream().map(Post::getAuthorId).distinct().toList();
+        Map<UUID, StoryFlagRow> flags = storyRepository.findStoryFlags(viewerId, authorIds).stream()
+                .collect(Collectors.toMap(StoryFlagRow::getAuthorId, row -> row));
+        Map<UUID, UserSummaryResponse> result = new HashMap<>(users);
+        for (UUID authorId : authorIds) {
+            UserSummaryResponse author = users.get(authorId);
+            if (author != null) {
+                StoryFlagRow flag = flags.get(authorId);
+                result.put(authorId, author.withStories(flag != null, flag != null && Boolean.TRUE.equals(flag.getHasUnseen())));
+            }
+        }
+        return result;
     }
 
     public PollResponse toPoll(Post post, List<PollOption> options, List<UUID> votedOptionIds, boolean mine) {

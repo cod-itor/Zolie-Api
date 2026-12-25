@@ -35,6 +35,17 @@ public interface ReelRepository extends JpaRepository<Reel, UUID> {
     @Query(value = "select r.*" + VISIBLE + " and r.id = :reelId", nativeQuery = true)
     Optional<Reel> findVisible(UUID reelId, UUID viewer);
 
+    @Query(value = "select r.id as reelId, r.thumbnail_id as thumbnailId" + VISIBLE + " and r.id in (:reelIds)",
+            nativeQuery = true)
+    List<ReelThumbnailRow> findVisibleThumbnails(Collection<UUID> reelIds, UUID viewer);
+
+    interface ReelThumbnailRow {
+
+        UUID getReelId();
+
+        UUID getThumbnailId();
+    }
+
     @Query(value = "select r.id" + VISIBLE + " and r.id in (:reelIds)", nativeQuery = true)
     List<UUID> findVisibleIds(Collection<UUID> reelIds, UUID viewer);
 

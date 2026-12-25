@@ -1,5 +1,6 @@
 package com.example.zolieapi.dto.response;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -29,6 +30,10 @@ public record PostResponse(
         boolean commentsEnabled,
         boolean hideLikeCount,
         Instant createdAt,
-        Instant updatedAt
+        Instant updatedAt,
+        @Schema(nullable = true)
+        List<UserSummaryResponse> friendsWhoReacted,
+        @Schema(nullable = true)
+        CommentPreviewResponse topComment
 ) {
 }

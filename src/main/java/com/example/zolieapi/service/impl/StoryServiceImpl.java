@@ -13,6 +13,7 @@ import com.example.zolieapi.dto.response.StickerAnswerResponse;
 import com.example.zolieapi.dto.response.StickerAnswersResponse;
 import com.example.zolieapi.dto.response.StickerResponse;
 import com.example.zolieapi.dto.response.StoryResponse;
+import com.example.zolieapi.dto.response.StoryPreviewResponse;
 import com.example.zolieapi.dto.response.StoryRingResponse;
 import com.example.zolieapi.dto.response.UserSummaryResponse;
 import com.example.zolieapi.exception.ApiException;
@@ -177,10 +178,13 @@ public class StoryServiceImpl implements StoryService {
     @Transactional(readOnly = true)
     public List<StoryRingResponse> feed(UUID userId) {
         List<RingRow> rings = storyRepository.findRings(userId);
-        Map<UUID, UserSummaryResponse> users = userMapper.summariesById(rings.stream().map(RingRow::getUserId).toList());
+        List<UUID> authorIds = rings.stream().map(RingRow::getUserId).toList();
+        Map<UUID, UserSummaryResponse> users = userMapper.summariesById(authorIds);
+        Map<UUID, StoryPreviewResponse> previews = storyMapper.previews(userId, authorIds);
         return rings.stream()
                 .map(ring -> new StoryRingResponse(users.get(ring.getUserId()), Boolean.TRUE.equals(ring.getHasUnseen()),
-                        Boolean.TRUE.equals(ring.getCloseFriends()), ring.getStoryCount()))
+                        Boolean.TRUE.equals(ring.getCloseFriends()), ring.getStoryCount(),
+                        previews.get(ring.getUserId())))
                 .toList();
     }
 

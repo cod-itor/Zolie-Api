@@ -76,6 +76,33 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             """, nativeQuery = true)
     List<ReactionRow> findMyReactions(UUID userId, Collection<UUID> postIds);
 
+    /**
+     * Per post, the two most recent people the viewer follows (accepted only) who reacted. Never the viewer or the
+     * post's author, and never someone blocked either way or whose account is not active.
+     */
+    @Query(value = """
+            select ranked.post_id as postId, ranked.user_id as userId from (
+                select l.post_id, l.user_id,
+                       row_number() over (partition by l.post_id order by l.created_at desc, l.user_id) as rn
+                from post_likes l
+                join posts p on p.id = l.post_id
+                join users a on a.id = l.user_id
+                join follows f on f.follower_id = :viewer and f.followed_id = l.user_id and f.status = 'accepted'
+                where l.post_id in (:postIds) and l.user_id <> :viewer and l.user_id <> p.author_id and
+            """ + VisibilitySql.AUTHOR_ACTIVE + " and " + VisibilitySql.NOT_BLOCKED + """
+            ) ranked
+            where ranked.rn <= 2
+            order by ranked.post_id, ranked.rn
+            """, nativeQuery = true)
+    List<FriendReactionRow> findFriendsWhoReacted(UUID viewer, Collection<UUID> postIds);
+
+    interface FriendReactionRow {
+
+        UUID getPostId();
+
+        UUID getUserId();
+    }
+
     @Query(value = """
             select post_id as contentId, reaction as reaction, count(*) as total from post_likes
             where post_id in (:postIds) group by post_id, reaction order by post_id, count(*) desc

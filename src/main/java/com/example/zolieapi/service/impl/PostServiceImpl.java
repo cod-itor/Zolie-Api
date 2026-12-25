@@ -142,7 +142,7 @@ public class PostServiceImpl implements PostService {
     @Override
     @Transactional(readOnly = true)
     public PostResponse get(UUID viewerId, UUID postId) {
-        return postMapper.toResponse(viewerId, requireVisible(viewerId, postId));
+        return postMapper.toFeedResponse(viewerId, requireVisible(viewerId, postId));
     }
 
     @Override
@@ -200,7 +200,7 @@ public class PostServiceImpl implements PostService {
     public CursorPage<PostResponse> feed(UUID viewerId, String cursor, Integer limit) {
         int size = CursorPage.limit(limit);
         Cursor from = Cursor.decode(cursor);
-        return page(viewerId, postRepository.findFeed(viewerId, from.time(), from.id(), size + 1), size);
+        return feedPage(viewerId, postRepository.findFeed(viewerId, from.time(), from.id(), size + 1), size);
     }
 
     @Override
@@ -209,7 +209,7 @@ public class PostServiceImpl implements PostService {
         visibilityService.requireCanSeeContentOf(viewerId, authorId);
         int size = CursorPage.limit(limit);
         Cursor from = Cursor.decode(cursor);
-        return page(viewerId, postRepository.findByAuthor(authorId, viewerId, from.time(), from.id(), size + 1), size);
+        return feedPage(viewerId, postRepository.findByAuthor(authorId, viewerId, from.time(), from.id(), size + 1), size);
     }
 
     @Override
@@ -327,7 +327,7 @@ public class PostServiceImpl implements PostService {
     @Transactional(readOnly = true)
     public List<PostResponse> listPinned(UUID viewerId, UUID authorId) {
         visibilityService.requireCanSeeContentOf(viewerId, authorId);
-        return postMapper.toResponses(viewerId, postRepository.findPinned(authorId, viewerId));
+        return postMapper.toFeedResponses(viewerId, postRepository.findPinned(authorId, viewerId));
     }
 
     @Override
@@ -495,5 +495,10 @@ public class PostServiceImpl implements PostService {
     private CursorPage<PostResponse> page(UUID viewerId, List<Post> posts, int size) {
         return CursorPage.of(posts, size, post -> new Cursor(post.getCreatedAt(), post.getId()),
                 page -> postMapper.toResponses(viewerId, page));
+    }
+
+    private CursorPage<PostResponse> feedPage(UUID viewerId, List<Post> posts, int size) {
+        return CursorPage.of(posts, size, post -> new Cursor(post.getCreatedAt(), post.getId()),
+                page -> postMapper.toFeedResponses(viewerId, page));
     }
 }
